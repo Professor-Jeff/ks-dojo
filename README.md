@@ -1,0 +1,119 @@
+# Kosaraju-Sharir Dojo (KS Dojo)
+
+An in-browser practice board for COMP 220. Students find the strongly
+connected components of a directed graph by **carrying out the
+Kosaraju-Sharir algorithm by hand**: they push vertices onto a call stack,
+finish them into a list, reverse that list, then run the second pass into
+component buckets. The page simulates the search alongside them and refuses
+illegal moves, so any valid DFS order is accepted. **Submit** produces one
+link that records the graph and every step (including refused moves and edge
+direction switches) with timing; opening it plays the work back.
+
+Design brief and decisions: profjeff `notes/kosaraju-sharir-dojo-spec.md`.
+Link, seal and grading conventions follow the SCC explorer
+(`Professor-Jeff/scc-explorer`), not the Sorting Dojo's `?session=` base64.
+
+**Planned live URL:** https://professor-jeff.github.io/ks-dojo/ (repo not created yet)
+
+## The board
+
+- **Graph** (left). A **⇄ Reversed edges** button redraws every edge the
+  other way round. No text on the page tells students to use it: remembering
+  that the two passes run on opposite graphs is part of what is being tested.
+  It is never blocked; a student who never reverses watches the second pass
+  swallow several components into one.
+- **Call stack** (middle). Click a vertex (or drag it onto the stack) to push
+  it; **Finish top** (or drag the top to Finished) when its call returns.
+- **Finished → Order → Components** (right). **⇅ Reverse** turns the finished
+  list into the order for pass 2, which stays pinned. In pass 2, click (or
+  drag) vertices into the open component and **Close component** when its
+  search is over.
+- Every move is judged against the edge direction **on screen**:
+  - push `u`: unvisited, and the top of the stack has an edge to `u` (or the
+    stack is empty: any unvisited vertex starts a new search, or `st` if given);
+  - finish: the top has no unvisited out-neighbour;
+  - reverse: every vertex finished;
+  - add `u` to a component: unvisited in pass 2 and an edge leads to it from
+    the open component (reachability rule), or, when none is open, `u` is the
+    first unplaced vertex in the order;
+  - close: nothing more reachable.
+  Refused moves bounce with a one-line reason and are **logged**.
+- Undo and Start over are allowed and logged.
+- Keyboard / single pointer: the row of vertex buttons under the graph and
+  the Finish / Reverse / Close buttons make every move; they log exactly like
+  drags. Edge direction is shown by arrowheads, the reversed view by a text
+  label, pressed button and frame (not colour alone).
+
+## Links
+
+All state lives in the URL hash.
+
+| Purpose | Link |
+| --- | --- |
+| Practice (random graph; Check and Show answer available) | `…/ks-dojo/` |
+| Exam, same graph for everyone | `…/#s=F26-KS-1&n=8&lock=1` |
+| Exam, a different graph per student (random code `r` assigned on first open) | `…/#s=F26-KS-1&n=8&lock=1&per=1` |
+| Instructor-written graph (e.g. the brief's worked example), first search at 0 | `…/#g=0-1.1-2.2-0.3-4.4-5.5-3.2-3&st=0&lock=1&s=F26-KS-EX` |
+
+Parameters: `v` format version (1), `s` seed, `n` vertices (4–14; picker
+offers 5–12), `g` explicit edges (`u-v` means u → v, joined by `.`), `st`
+start vertex, `lock=1` exam mode, `per=1` per-student graph, `r` that
+student's code, `t0` start time, `name`, `a` step log, `p=1` playback, `at`
+submit time, `z` seal.
+
+**Step log** (`a`): `<seconds since previous>[x]<op><vertex>` joined by `_`.
+Ops: `t` switch edge direction, `p` push, `f` finish top, `v` reverse the
+finished list, `c` add to component, `k` close component, `r` start over,
+`u` undo. A leading `x` marks a refused move (`xp4`, `xf`). The orientation
+of each move is rebuilt by replaying the `t` steps. A finished 8-vertex run is
+roughly 250–350 characters.
+
+**Seal (`z`)** is a keyed checksum over every field; hand-edited links show a
+red warning in playback and are refused by the editing page. Honest-people-
+honest only (the key is in `ks-core.js`). Steps the board would never have
+allowed are also flagged as "impossible moves".
+
+**Saved work** (exam links) is kept in localStorage (`ks_work|…`) so a
+reloaded Canvas iframe restores it, with "Not you? Start fresh".
+
+**Instructor key**: the same key and localStorage slot (`scc_key`) as the SCC
+explorer; both live on the professor-jeff.github.io origin, so unlocking one
+unlocks the other. Check / Show answer / grading are offered only for practice
+seeds unless the key is entered (footer "instructor" link).
+
+## Playback summary
+
+Opening a submitted link shows a summary above the step list:
+
+- result (components exactly right; needs the key except on practice seeds);
+- **edge direction**: *sedgewick* (pass 1 reversed, pass 2 original),
+  *mirror* (pass 1 original, pass 2 reversed; also correct), *same* (the
+  classic mistake), or *mixed* (switched mid-pass, counted);
+- when the direction was first switched, and whether before the first push;
+- total time and time per pass;
+- refused moves per pass, undos, start-overs;
+- average pause before a push vs. before a finish (backtracking is where
+  understanding shows).
+
+## Files
+
+- `index.html`: the exercise and playback.
+- `ks-core.js`: graph generator (same planted-component generator as the SCC
+  explorer, different salt), move rules, replay, step-log encoding, seal,
+  `analyze()` for playback and grading.
+- `dojo-core.js`: plumbing copied from the SCC explorer (seeded randomness,
+  hash links, seal maker, times, instructor key). Each dojo keeps its own copy
+  so changing it can never break links already submitted elsewhere.
+- `grade.html`: batch grader (key required), ported from the SCC explorer.
+  Student Analysis CSV or pasted links → score, mistakes, direction, first
+  switch, refused moves per pass, time, flags (edited, impossible moves, not
+  exam, code/variant/name mismatch, duplicate link/graph/steps, switched
+  mid-pass, fast, no slips, late) and CSV. Scores go to Canvas through its own
+  **KS → Canvas** bookmarklet (same mechanism as the SCC one).
+
+## Not done yet
+
+- GitHub repo `Professor-Jeff/ks-dojo` and Pages deploy.
+- "Exam mode" that forces the lowest-numbered neighbour first (single
+  gradable order). Not needed: any valid order is accepted.
+- Canvas quiz questions / bank.

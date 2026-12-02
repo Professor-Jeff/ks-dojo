@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosaraju-Sharir Dojo</title>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #fff;
+    --accent: #2563eb; --sel: #f59e0b; --ok: #1b7f2a; --bad: #b42318;
+    --stack: #fde68a; --done: #d5dbe1;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: .8rem 1rem .4rem; max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
+  .prompt { margin: 0; max-width: 64rem; line-height: 1.4; }
+  .meta { color: var(--muted); font-size: .9rem; margin-top: .3rem; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: .5rem 1rem 1.5rem; }
+  .board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(130px, .38fr) minmax(250px, .9fr); gap: 1rem; }
+  @media (max-width: 900px) { .board { grid-template-columns: 1fr 1fr; } .board > .graphcard { grid-column: 1 / -1; } }
+  @media (max-width: 560px) { .board { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
+  .card h2 { font-size: 1rem; margin: 0 0 .5rem; display: flex; align-items: center; gap: .4rem; }
+  .card h2 .sp { flex: 1; }
+  .bar { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-bottom: .5rem; }
+  .bar .grow { flex: 1; }
+  button { font: inherit; font-size: .92rem; padding: .35rem .7rem; border: 1px solid #b6bec8; border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
+  button:hover:not(:disabled) { background: #eef2f6; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  button[aria-pressed=true] { background: #1f2328; border-color: #1f2328; color: #fff; }
+  select, input[type=text] { font: inherit; font-size: .92rem; padding: .3rem .4rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  /* graph */
+  .graphcard.rev { box-shadow: inset 0 0 0 3px #1f2328; }
+  #orientNote { font-size: .88rem; font-weight: 600; }
+  #graph { width: 100%; height: auto; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .node circle { stroke: #333; stroke-width: 2; cursor: pointer; }
+  .node text { font-weight: 700; font-size: 17px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .node.top circle { stroke: var(--sel); stroke-width: 5; }
+  .node.open circle { stroke-dasharray: 5 3; stroke-width: 3; }
+  .node.bounce circle { animation: shake .35s; stroke: var(--bad); stroke-width: 4; }
+  .edge { fill: none; stroke: #59636e; stroke-width: 1.8; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .vrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-top: .4rem; font-size: .88rem; }
+  .vrow .lbl { color: var(--muted); margin-right: .2rem; }
+  .hint { color: var(--muted); font-size: .85rem; margin: .4rem 0 0; }
+  /* chips (vertices as buttons) */
+  .chip { width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; border: 2px solid #333; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; background: #fff; color: #111; }
+  .chip.st-stack { background: var(--stack); }
+  .chip.st-done { background: var(--done); }
+  .chip.top { outline: 4px solid var(--sel); outline-offset: 1px; }
+  .chip.bounce { animation: shake .35s; border-color: var(--bad); }
+  span.chip { cursor: default; }
+  #ghost { position: fixed; pointer-events: none; z-index: 50; display: none; transform: translate(-50%, -50%); }
+  #ghost .chip { box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+  .drop { border: 2px dashed transparent; border-radius: 8px; padding: .45rem; background: #f8fafc; min-height: 3rem; }
+  .drop.dropok { border-color: var(--accent); background: #e8f0fe; }
+  /* stack */
+  #stack { display: flex; flex-direction: column; align-items: center; gap: .3rem; min-height: 12rem; }
+  #stack .row { display: flex; align-items: center; gap: .35rem; }
+  #stack .tag { font-size: .72rem; color: var(--muted); width: 1.8rem; text-align: right; }
+  .empty { color: var(--muted); font-size: .85rem; font-style: italic; }
+  /* tray / order / components */
+  .seq { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  .seq .arrow { color: var(--muted); }
+  .seq .chip.placed { opacity: .45; }
+  .seq .chip.next { outline: 4px solid var(--accent); outline-offset: 1px; }
+  .comp { border: 2px solid var(--gc, #999); border-radius: 8px; padding: .4rem .45rem; margin-top: .45rem; background: color-mix(in srgb, var(--gc, #999) 9%, white); }
+  .comp.open { border-style: dashed; }
+  .comp h3 { margin: 0 0 .3rem; font-size: .88rem; display: flex; align-items: center; gap: .4rem; }
+  .comp h3 .sp { flex: 1; }
+  .section-label { font-size: .82rem; color: var(--muted); margin: .6rem 0 .25rem; }
+  /* feedback */
+  #feedback { margin-top: .6rem; }
+  .fb { border-radius: 8px; padding: .55rem .7rem; margin-bottom: .45rem; font-size: .92rem; line-height: 1.35; }
+  .fb.ok { background: #e8f5ea; color: var(--ok); }
+  .fb.bad { background: #fdecea; color: var(--bad); }
+  .fb.info { background: #eef2f6; color: var(--ink); }
+  /* playback */
+  #playback { display: none; margin-bottom: 1rem; }
+  body.pb #playback { display: block; }
+  body.pb .editonly { display: none !important; }
+  body:not(.pb) .pbonly { display: none !important; }
+  .scrub { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .scrub input[type=range] { flex: 1; min-width: 10rem; }
+  #steplog { max-height: 14rem; overflow: auto; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .88rem; border-top: 1px solid var(--line); }
+  #steplog li { padding: .2rem .35rem; border-bottom: 1px solid #eef0f2; cursor: pointer; display: flex; gap: .5rem; }
+  #steplog li .t { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2rem; }
+  #steplog li.cur { background: #e8f0fe; }
+  #steplog li.future { color: #9aa4af; }
+  #steplog li.x span:last-child { color: var(--bad); }
+  #steplog li.tog span:last-child { font-weight: 700; }
+  .banner { background: #fff7e0; border: 1px solid #f2d38a; border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; font-size: .92rem; }
+  .summary { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; font-size: .9rem; margin: .5rem 0; }
+  .summary dt { color: var(--muted); } .summary dd { margin: 0; }
+  .warn { color: var(--bad); font-weight: 600; }
+  #controls { margin-top: 1rem; }
+  #submitBox { margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .65rem; }
+  #submitBox h3 { margin: 0 0 .45rem; font-size: 1rem; }
+  #submitBox label { display: block; font-size: .9rem; margin-bottom: .2rem; }
+  #submitBox input[type=text] { width: 100%; max-width: 30rem; }
+  #submitBox textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; resize: vertical; }
+  #submitBox .row { display: flex; gap: .5rem; margin-top: .4rem; flex-wrap: wrap; }
+  #nameInput.need { border-color: var(--bad); outline: 2px solid #f5c2bd; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 1rem; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kosaraju-Sharir Dojo</h1>
+  <p class="prompt">Find the <b>strongly connected components</b> of this directed graph with the <b>Kosaraju-Sharir algorithm</b>, carrying out each step of its two depth-first searches yourself.
+    <b>First pass:</b> run a DFS. Push each vertex onto the call stack when the search discovers it, and move it to <i>Finished</i> when its call returns. Then reverse the finished list.
+    <b>Second pass:</b> run DFS again, starting each search at the first vertex in that order not yet in a component. Each search finds one component.<span id="startNote"></span></p>
+  <div class="meta" id="meta"></div>
+</header>
+
+<div class="wrap">
+  <div class="card" id="playback">
+    <div class="banner" id="pbBanner"></div>
+    <div class="scrub">
+      <button id="pbFirst" title="Start" aria-label="Start">⏮</button>
+      <button id="pbPrev" title="Back one step" aria-label="Back one step">◀</button>
+      <button id="pbPlay">▶ Play</button>
+      <button id="pbNext" title="Forward one step" aria-label="Forward one step">▶</button>
+      <button id="pbLast" title="Final answer" aria-label="Final answer">⏭</button>
+      <input type="range" id="pbRange" min="0" max="0" value="0" aria-label="Step">
+    </div>
+    <div class="meta" id="pbInfo"></div>
+    <div id="pbSummary"></div>
+    <ul id="steplog"></ul>
+    <div class="bar" style="margin-top:.6rem">
+      <span class="grow"></span>
+      <button id="pbContinue" class="pbonly">Keep working from this step</button>
+    </div>
+  </div>
+
+  <div class="board">
+    <section class="card graphcard" id="graphCard">
+      <div class="bar">
+        <span class="editonly bar" id="practiceBar" style="margin:0">
+          <label>Vertices <select id="sizeSel"></select></label>
+          <button id="newGraphBtn">New graph</button>
+        </span>
+        <span class="grow"></span>
+        <span id="orientNote" aria-live="polite"></span>
+        <button id="orientBtn" aria-pressed="false" title="Draw every edge the other way round">⇄ Reversed edges</button>
+      </div>
+      <svg id="graph" viewBox="0 0 600 520" role="img" aria-label="Directed graph"></svg>
+      <div class="vrow" id="vrow" aria-label="Vertices"></div>
+      <p class="hint editonly" id="hint"></p>
+    </section>
+
+    <section class="card">
+      <h2>Call stack</h2>
+      <div class="drop" data-drop="stack" id="stack"></div>
+      <div class="bar editonly" style="margin-top:.5rem">
+        <button id="finishBtn" title="The top call returns: move it to Finished">Finish top →</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div id="right"></div>
+    </section>
+  </div>
+
+  <div class="card" id="controls">
+    <div class="bar editonly">
+      <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
+      <button id="resetBtn">Start over</button>
+      <span class="grow"></span>
+      <button id="checkBtn">Check</button>
+      <button id="showAnsBtn" title="Color the graph by its true components">Show answer</button>
+      <button id="submitBtn" class="primary">Submit…</button>
+    </div>
+    <div id="feedback" aria-live="polite"></div>
+    <div id="submitBox" hidden>
+      <h3>Submit your answer</h3>
+      <label for="nameInput">Your name, as it appears in Canvas</label>
+      <input type="text" id="nameInput" autocomplete="name">
+      <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
+      <p id="submitWarn" class="warn"></p>
+      <button id="makeLinkBtn" class="primary">Create my submission link</button>
+      <div id="linkArea" hidden>
+        <p>Copy this link and paste it into your Canvas answer. It records your graph and every step you took, with timing, so your instructor can play it back.</p>
+        <textarea id="submitLink" rows="4" readonly></textarea>
+        <div class="row"><button id="copyBtn" class="primary">Copy link</button><button id="openLinkBtn">Open playback</button></div>
+        <p class="meta" id="copyMsg"></p>
+      </div>
+    </div>
+  </div>
+</div>
+<footer>COMP 220 · <a href="#" id="keyLink">instructor</a></footer>
+<div id="ghost"></div>
+
+<script src="dojo-core.js"></script>
+<script src="ks-core.js"></script>
+<script>
+(function () {
+'use strict';
+var esc = DOJO.esc, fmtT = DOJO.fmtT;
+function $(id) { return document.getElementById(id); }
+function num(a, b) { return a - b; }
+
+/* ================= link ================= */
+var Q = {};
+function buildHash(extra) { return DOJO.buildHash(Object.assign({}, Q, extra || {}), KS.FIELDS, KS.seal); }
+/* Exam work is also kept in this browser, because inside a Canvas iframe a
+   reload or moving between quiz questions reloads the original link.      */
+function workKey(q) { return 'ks_work|' + q.s + '|' + q.n + '|' + (q.g || '') + '|' + (q.lock || '') + '|' + (q.per || ''); }
+function exam() { return !!(Q.lock || Q.per); }
+function saveHash() {
+  var h = buildHash(); history.replaceState(null, '', h);
+  if (!playback && exam()) { try { localStorage.setItem(workKey(Q), h); } catch (e) {} }
+}
+
+/* ================= state ================= */
+var instructor = false, playback = false, G, TRUE, REACH, START, ops = [], RP, view = 0, lastT = Date.now();
+var showAns = false, playTimer = null, sealBad = false, sealDropped = false, restored = false, bounceV = null, bounceTimer = null;
+var PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#86bcb6', '#d37295', '#8cd17d', '#a0cbe8', '#ffbe7d'];
+function textOn(hex) { var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return (r * .299 + g * .587 + b * .114) > 150 ? '#111' : '#fff'; }
+function cur() { return RP.states[view]; }
+function compOf(s, v) { for (var i = 0; i < s.comps.length; i++) if (s.comps[i].indexOf(v) >= 0) return i; return -1; }
+
+function load() {
+  Q = DOJO.readHash(location.hash);
+  playback = Q.p === '1';
+  restored = false;
+  if (!playback && exam() && !Q.a && !Q.name && !Q.r) {
+    var saved = null; try { saved = localStorage.getItem(workKey(Object.assign({}, Q, { n: String(KS.clampN(Q.n)) }))); } catch (e) {}
+    var R2 = saved ? DOJO.readHash(saved) : null;
+    if (R2 && (R2.r || R2.name) && KS.sealOk(R2)) { Q = R2; restored = !!R2.name; }
+  }
+  if (!playback && Q.per && !Q.r && !Q.name) Q.r = DOJO.practiceSeed();
+  if (!playback && !Q.t0) Q.t0 = Date.now().toString(36);
+  if (!Q.s && !Q.g) { Q.s = DOJO.practiceSeed(); Q.n = Q.n || '8'; }
+  if (!Q.v) Q.v = '1';
+  if (!Q.g) Q.n = String(KS.clampN(Q.n));
+  G = KS.graphOf(Q);   // (a g= graph keeps whatever n the link had: n is sealed)
+  TRUE = KS.sccs(G); REACH = KS.reach(G); START = KS.startOf(Q, G);
+  sealBad = !KS.sealOk(Q);
+  sealDropped = false;
+  if (sealBad && !playback && Q.a) { delete Q.a; sealDropped = true; }
+  ops = KS.decodeOps(Q.a);
+  RP = KS.replay(G, ops, START);
+  view = ops.length;
+  var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
+  lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
+  showAns = false; stopPlay();
+  $('submitBox').hidden = true; $('linkArea').hidden = true;
+  document.body.classList.toggle('pb', playback);
+  if (!playback) saveHash();
+  setupChrome();
+  renderAll();
+  $('feedback').innerHTML = '';
+  if (restored) $('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
+  if (sealDropped) $('feedback').innerHTML = '<div class="fb bad">The steps in this link were edited by hand, so they were not loaded. Start from the beginning.</div>';
+}
+document.addEventListener('click', function (ev) {
+  if (ev.target.id !== 'freshBtn') return;
+  try { localStorage.removeItem(workKey(Q)); } catch (e) {}
+  var base = {}; ['v', 's', 'n', 'g', 'st', 'lock', 'per'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
+  Q = base; history.replaceState(null, '', buildHash()); load();
+});
+function canSeeAnswers() { return instructor || DOJO.isPracticeSeed(Q); }
+
+function setupChrome() {
+  $('keyLink').parentNode.style.display = exam() && !playback && !instructor ? 'none' : '';
+  $('practiceBar').style.display = exam() || Q.g ? 'none' : '';
+  $('checkBtn').style.display = canSeeAnswers() ? '' : 'none';
+  $('showAnsBtn').style.display = canSeeAnswers() ? '' : 'none';
+  var sel = $('sizeSel'); sel.innerHTML = '';
+  for (var k = 5; k <= 12; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
+  if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
+  if (!playback && exam()) $('nameInput').placeholder = 'Required';
+  $('startNote').innerHTML = START !== null ? ' Start the first search at <b>' + START + '</b>.' : '';
+  var meta = [];
+  if (Q.name) meta.push('Student: <b>' + esc(Q.name) + '</b>');
+  meta.push((Q.g ? 'Given graph' : 'Graph <code>' + esc(Q.s) + '</code>') + ', ' + G.n + ' vertices, ' + G.edges.length + ' edges');
+  if (exam()) meta.push('exam mode');
+  if (instructor) meta.push('instructor view');
+  $('meta').innerHTML = meta.join(' · ');
+  $('pbContinue').style.display = exam() ? 'none' : '';
+  if (playback) {
+    var when = DOJO.toDate(Q.at);
+    $('pbBanner').innerHTML =
+      '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
+      '<b>Playback</b> of a submitted answer' + (when ? ', submitted ' + when.toLocaleString() : '') + '. Step through it with the controls; this view is read-only.' +
+      (!exam() ? '<div class="fb info" style="margin:.5rem 0 0">Practice-mode link (no <code>lock=1</code>): not taken from an exam link.</div>' : '') +
+      (sealBad ? '<div class="fb bad" style="margin:.5rem 0 0"><b>⚠ This link was edited after it was created.</b> Its steps, times and answer may not be what the student actually did in the page.</div>' : '');
+    document.title = (Q.name || 'No name') + ' · KS Dojo answer';
+  } else document.title = 'Kosaraju-Sharir Dojo';
+}
+
+/* ================= moves ================= */
+function attempt(op) {
+  if (playback) return false;
+  if (view !== ops.length) view = ops.length;
+  var why = KS.whyNot(G, cur(), op, START);
+  if (why) op.x = true;
+  record(op);
+  if (why) {
+    bounceV = op.v != null ? op.v : (op.op === 'f' && cur().stack.length ? cur().stack[cur().stack.length - 1] : null);
+    $('feedback').innerHTML = '<div class="fb bad">✗ ' + esc(why) + '</div>';
+    clearTimeout(bounceTimer); bounceTimer = setTimeout(function () { bounceV = null; renderAll(); }, 500);
+    renderAll();
+    return false;
+  }
+  return true;
+}
+function record(op) {
+  var now = Date.now(); op.dt = Math.max(0, Math.round((now - lastT) / 1000)); lastT = now;
+  ops.push(op);
+  RP = KS.replay(G, ops, START);
+  view = ops.length;
+  Q.a = KS.encodeOps(ops);
+  saveHash();
+  $('linkArea').hidden = true;
+  $('feedback').innerHTML = '';
+  if (cur().done && !op.x) $('feedback').innerHTML = '<div class="fb info">Every vertex is in a component: <b>' + cur().comps.length + '</b> component' + (cur().comps.length > 1 ? 's' : '') + '. ' + (canSeeAnswers() ? 'Press Check, or Submit.' : 'Submit when you are ready.') + '</div>';
+  if (!$('submitBox').hidden) submitWarn();
+  renderAll();
+}
+function vertexAction(v) { return cur().phase === 1 ? { op: 'p', v: v } : { op: 'c', v: v }; }
+
+/* ================= rendering ================= */
+var svg = $('graph'), NS = 'http://www.w3.org/2000/svg', R = 21;
+function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function vState(s, v) {
+  if (s.phase === 1) return s.stack.indexOf(v) >= 0 ? 'stack' : s.vis[v] ? 'done' : 'new';
+  var c = compOf(s, v); return c < 0 ? 'new' : 'comp';
+}
+function vFill(s, v) {
+  if (showAns) { var ci = TRUE.findIndex(function (c) { return c.indexOf(v) >= 0; }); return TRUE[ci].length > 1 ? PALETTE[ci % PALETTE.length] : '#ffffff'; }
+  var st = vState(s, v);
+  if (st === 'stack') return '#fde68a';
+  if (st === 'done') return '#d5dbe1';
+  if (st === 'comp') return PALETTE[compOf(s, v) % PALETTE.length];
+  return '#ffffff';
+}
+var STATE_WORD = { 'new': 'not visited', stack: 'on the call stack', done: 'finished', comp: 'in a component' };
+function renderGraph() {
+  var s = cur(), rev = s.orient === 1;
+  svg.innerHTML = '';
+  var defs = el('defs', {}, svg), mk = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#59636e' }, mk);
+  var has = new Set(G.edges.map(function (e) { return e[0] + '>' + e[1]; }));
+  var eg = el('g', {}, svg);
+  G.edges.forEach(function (e) {
+    var u = rev ? e[1] : e[0], w = rev ? e[0] : e[1];
+    var a = G.pos[u], b = G.pos[w], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+    var bend = has.has(e[1] + '>' + e[0]) ? 26 : 0;
+    var mx = (a.x + b.x) / 2 - dy / d * bend, my = (a.y + b.y) / 2 + dx / d * bend;
+    function trim(p, q, r) { var ux = q.x - p.x, uy = q.y - p.y, l = Math.hypot(ux, uy) || 1; return { x: p.x + ux / l * r, y: p.y + uy / l * r }; }
+    var c = { x: mx, y: my }, st = trim(a, bend ? c : b, R), t = trim(b, bend ? c : a, R + 2);
+    el('path', { class: 'edge', d: bend ? 'M' + st.x + ',' + st.y + ' Q' + mx + ',' + my + ' ' + t.x + ',' + t.y : 'M' + st.x + ',' + st.y + ' L' + t.x + ',' + t.y, 'marker-end': 'url(#arr)' }, eg);
+  });
+  var top = s.phase === 1 && s.stack.length ? s.stack[s.stack.length - 1] : -1;
+  var openC = s.phase === 2 && s.open ? s.comps.length - 1 : -2;
+  for (var v = 0; v < G.n; v++) {
+    var p = G.pos[v], fill = vFill(s, v);
+    var cls = 'node' + (v === top ? ' top' : '') + (compOf(s, v) === openC ? ' open' : '') + (v === bounceV ? ' bounce' : '');
+    var g = el('g', { class: cls, transform: 'translate(' + p.x + ',' + p.y + ')', 'data-v': v }, svg);
+    el('circle', { r: R, fill: fill }, g);
+    var tx = el('text', { fill: textOn(fill) }, g); tx.textContent = v;
+  }
+  svg.setAttribute('aria-label', 'Directed graph, ' + (rev ? 'reversed' : 'original') + ' edges: ' + G.edges.map(function (e) { return rev ? e[1] + ' to ' + e[0] : e[0] + ' to ' + e[1]; }).join(', '));
+  $('graphCard').classList.toggle('rev', rev);
+  $('orientNote').textContent = rev ? 'Showing reversed edges' : 'Showing original edges';
+  $('orientBtn').setAttribute('aria-pressed', rev ? 'true' : 'false');
+}
+function chipHTML(v, extra, tag) {
+  var s = cur(), st = vState(s, v), fill = st === 'comp' ? vFill(s, v) : null;
+  var cls = 'chip st-' + st + (extra ? ' ' + extra : '') + (v === bounceV ? ' bounce' : '');
+  var style = fill ? ' style="background:' + fill + ';color:' + textOn(fill) + '"' : '';
+  if (tag === 'span') return '<span class="' + cls + '"' + style + ' data-v="' + v + '">' + v + '</span>';
+  return '<button class="' + cls + '"' + style + ' data-v="' + v + '" aria-label="Vertex ' + v + ', ' + STATE_WORD[st] + '">' + v + '</button>';
+}
+function renderBoard() {
+  var s = cur();
+  // vertex buttons: the keyboard / single-pointer way to make every move
+  $('vrow').innerHTML = '<span class="lbl">' + (s.phase === 1 ? 'Push:' : 'Add to component:') + '</span>' +
+    Array.from({ length: G.n }, function (_, v) { return chipHTML(v); }).join('');
+  $('vrow').querySelectorAll('button').forEach(function (b) { b.disabled = playback; });
+  $('hint').textContent = s.phase === 1
+    ? 'Click a vertex (or drag it onto the call stack) to push it. Press Finish top (or drag the top of the stack to Finished) when its call returns. You can drag vertices in the picture to untangle it.'
+    : (s.done ? 'Every vertex is in a component.' : 'Click a vertex (or drag it into the component) to add it. Close the component when its search is over; the next vertex then starts a new one.');
+  // stack, top first
+  var st = s.stack.slice().reverse();
+  $('stack').innerHTML = st.length ? st.map(function (v, i) {
+    return '<div class="row"><span class="tag">' + (i === 0 ? 'top' : '') + '</span>' + chipHTML(v, i === 0 ? 'top' : '', 'span') + '<span class="tag"></span></div>';
+  }).join('') : '<span class="empty">' + (s.phase === 1 ? 'empty' : 'not used in this pass') + '</span>';
+  $('finishBtn').disabled = playback || s.phase !== 1;
+  // right column
+  var h = '';
+  if (s.phase === 1) {
+    h += '<h2>Finished <span class="sp"></span><button id="reverseBtn" title="Reverse the finished list to get the order for the second pass">⇅ Reverse</button></h2>';
+    h += '<div class="drop" data-drop="tray"><div class="seq">' + (s.tray.length ? s.tray.map(function (v) { return chipHTML(v, '', 'span'); }).join('<span class="arrow">,</span>') : '<span class="empty">Vertices go here, in the order their calls finish.</span>') + '</div></div>';
+    h += '<p class="hint">' + s.tray.length + ' of ' + G.n + ' finished.</p>';
+  } else {
+    var nr = KS.nextRoot(s);
+    h += '<h2>Order</h2><div class="seq" aria-label="Order for the second pass">' + s.order.map(function (v) { return chipHTML(v, (s.placed[v] ? 'placed' : '') + (v === nr && !s.open ? ' next' : ''), 'span'); }).join('<span class="arrow">→</span>') + '</div>';
+    h += '<div class="section-label">Components</div><div class="drop" data-drop="bucket">';
+    if (!s.comps.length) h += '<span class="empty">The first search starts at the first vertex in the order.</span>';
+    s.comps.forEach(function (c, i) {
+      var open = s.open && i === s.comps.length - 1;
+      h += '<div class="comp' + (open ? ' open' : '') + '" style="--gc:' + PALETTE[i % PALETTE.length] + '"><h3>Component ' + (i + 1) + (open ? ' (open)' : '') + '<span class="sp"></span>' +
+        (open && !playback ? '<button id="closeBtn">Close component</button>' : '') + '</h3><div class="seq">' + c.map(function (v) { return chipHTML(v, '', 'span'); }).join('') + '</div></div>';
+    });
+    if (!s.open && !s.done && s.comps.length) h += '<p class="hint">Next search starts at <b>' + nr + '</b>.</p>';
+    h += '</div>';
+  }
+  $('right').innerHTML = h;
+  if ($('reverseBtn')) $('reverseBtn').disabled = playback;
+  $('undoBtn').disabled = !RP.undoable[ops.length];
+  $('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
+}
+function renderPlayback() {
+  if (!playback) return;
+  var rng = $('pbRange'); rng.max = ops.length; rng.value = view;
+  var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
+  var tot = Q.t0 && Q.at ? Math.max(0, Math.round((parseInt(Q.at, 36) - parseInt(Q.t0, 36)) / 1000)) : null;
+  $('pbInfo').textContent = 'Step ' + view + ' of ' + ops.length + ' · elapsed ' + fmtT(times[view]) + ' of ' + fmtT(times[ops.length]) +
+    (tot != null ? ' · submitted at ' + fmtT(tot) + ' (' + fmtT(Math.max(0, tot - times[ops.length])) + ' after the last step)' : '');
+  var lis = '<li data-k="0" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start (original edges shown)</span></li>';
+  ops.forEach(function (o, i) {
+    var k = i + 1, w = RP.why[i], what = esc(KS.describe(o));
+    if (o.op === 't') what += ': now showing ' + (RP.states[k].orient ? 'reversed' : 'original') + ' edges';
+    if (o.x) what = '✗ refused: ' + what + ' (' + esc(w) + ')';
+    else if (o.forged) what = '⚠ impossible move: ' + what + ' (' + esc(w) + ')';
+    var cls = (k === view ? 'cur' : k > view ? 'future' : '') + (o.x || o.forged ? ' x' : '') + (o.op === 't' ? ' tog' : '');
+    lis += '<li data-k="' + k + '" class="' + cls + '"><span class="t">' + fmtT(times[k]) + '</span><span>' + what + '</span></li>';
+  });
+  var log = $('steplog'); log.innerHTML = lis;
+  var c = log.querySelector('li.cur'); if (c) { var top = c.offsetTop - log.offsetTop; if (top < log.scrollTop || top > log.scrollTop + log.clientHeight - 30) log.scrollTop = top - 60; }
+  $('pbPrev').disabled = $('pbFirst').disabled = view === 0;
+  $('pbNext').disabled = $('pbLast').disabled = view === ops.length;
+}
+function renderSummary() {
+  if (!playback) { $('pbSummary').innerHTML = ''; return; }
+  var A = KS.analyze(location.href), rows = [];
+  function row(k, v) { rows.push('<dt>' + k + '</dt><dd>' + v + '</dd>'); }
+  var showKey = canSeeAnswers();
+  row('Result', !A.done ? '<span class="warn">not finished</span>' + (A.comps.length ? ' (' + A.comps.length + ' component' + (A.comps.length > 1 ? 's' : '') + ' so far)' : '')
+    : showKey ? (A.perfect ? '<b style="color:var(--ok)">✓ correct</b>: ' : '<b class="warn">✗ wrong</b>: ') + A.correct + ' of ' + A.total + ' components exactly right'
+    : A.comps.length + ' component' + (A.comps.length > 1 ? 's' : '') + ' (instructor key needed to grade)');
+  row('Edge direction', esc(KS.METHOD_TEXT[A.method]) + (A.midToggles ? ' · <span class="warn">' + A.midToggles + ' switch' + (A.midToggles > 1 ? 'es' : '') + ' mid-pass</span>' : ''));
+  row('First switch', A.firstToggle === null ? 'never' : 'at ' + fmtT(A.firstToggle) + (A.toggledBeforeFirstPush ? ', before the first push' : ', after the search had begun'));
+  row('Time', fmtT(A.seconds) + (A.phase1Seconds !== null ? ' (pass 1 ' + fmtT(A.phase1Seconds) + (A.phase2Seconds !== null ? ', pass 2 ' + fmtT(A.phase2Seconds) : '') + ')' : ''));
+  row('Refused moves', 'pass 1: ' + A.bounce1 + ', pass 2: ' + A.bounce2 + (A.undos ? ' · undos: ' + A.undos : '') + (A.restarts ? ' · start overs: ' + A.restarts : ''));
+  if (A.meanPushWait !== null) row('Avg. pause', 'before a push ' + A.meanPushWait.toFixed(1) + 's, before a finish ' + (A.meanFinishWait !== null ? A.meanFinishWait.toFixed(1) + 's' : '–'));
+  if (A.forged) row('⚠', '<span class="warn">' + A.forged + ' impossible move' + (A.forged > 1 ? 's' : '') + ' in the link</span>');
+  if (showKey) row('True components', TRUE.map(function (c) { return '{' + c.join(', ') + '}'; }).join(' '));
+  $('pbSummary').innerHTML = '<dl class="summary">' + rows.join('') + '</dl>';
+}
+function renderAll() { renderGraph(); renderBoard(); renderPlayback(); }
+
+/* ================= check (practice / instructor) ================= */
+function check() {
+  var s = cur(), key = function (a) { return a.slice().sort(num).join(','); }, trueKeys = new Set(TRUE.map(key)), h = '', good = 0;
+  if (s.phase === 1) { $('feedback').innerHTML = '<div class="fb info">Finish the first pass and reverse the list first; Check looks at the components.</div>'; return; }
+  s.comps.forEach(function (c, i) {
+    var m = c.slice().sort(num), nm = 'Component ' + (i + 1) + ' {' + m.join(', ') + '}';
+    if (trueKeys.has(key(c))) { good++; h += '<div class="fb ok">✓ ' + nm + ' is a strongly connected component.</div>'; return; }
+    for (var a = 0; a < m.length; a++) for (var b = 0; b < m.length; b++) if (a !== b && !REACH[m[a]][m[b]]) {
+      h += '<div class="fb bad">✗ ' + nm + ' mixes components: there is no path from <b>' + m[a] + '</b> to <b>' + m[b] + '</b> in the original graph.</div>'; return;
+    }
+    h += '<div class="fb bad">✗ ' + nm + ' is not a whole component yet.</div>';
+  });
+  var all = s.done && good === TRUE.length && s.comps.length === TRUE.length;
+  $('feedback').innerHTML = '<div class="fb ' + (all ? 'ok' : 'info') + '"><b>' + (all ? 'All correct! ' : '') + good + ' of ' + TRUE.length + '</b> components found exactly.</div>' + h;
+}
+
+/* ================= pointer: drag vertices onto the board ================= */
+function svgPt(ev) { var pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
+var drag = null, ghost = $('ghost');
+function dropAt(ev) { var e = document.elementFromPoint(ev.clientX, ev.clientY); return e && e.closest('[data-drop]'); }
+function startDrag(ev, v, from) {
+  if (playback) return;
+  drag = { v: v, from: from, sx: ev.clientX, sy: ev.clientY, moved: false };
+  if (from === 'svg') { var p = svgPt(ev); drag.ox = G.pos[v].x - p.x; drag.oy = G.pos[v].y - p.y; drag.home = G.pos[v]; }
+  ev.preventDefault();
+}
+svg.addEventListener('pointerdown', function (ev) { var n = ev.target.closest('.node'); if (n) startDrag(ev, +n.getAttribute('data-v'), 'svg'); });
+document.addEventListener('pointerdown', function (ev) {
+  if (ev.target.closest('#graph')) return;
+  var c = ev.target.closest('.chip[data-v]'); if (!c) return;
+  var v = +c.getAttribute('data-v'), s = cur();
+  if (c.closest('#vrow')) startDrag(ev, v, 'row');
+  else if (c.closest('#stack') && s.stack[s.stack.length - 1] === v) startDrag(ev, v, 'stack');
+});
+document.addEventListener('pointermove', function (ev) {
+  if (!drag) return;
+  if (!drag.moved) { if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return; drag.moved = true; ghost.innerHTML = chipHTML(drag.v, '', 'span'); }
+  var inSvg = drag.from === 'svg' && ev.target.closest && ev.target.closest('#graph') && !dropAt(ev);
+  if (inSvg) {   // untangle the picture
+    ghost.style.display = 'none';
+    var p = svgPt(ev); G.pos[drag.v] = { x: Math.max(R, Math.min(600 - R, p.x + drag.ox)), y: Math.max(R, Math.min(520 - R, p.y + drag.oy)) };
+    renderGraph();
+  } else { ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; ghost.style.display = 'block'; }
+  document.querySelectorAll('.dropok').forEach(function (e) { e.classList.remove('dropok'); });
+  var z = dropAt(ev); if (z) z.classList.add('dropok');
+});
+document.addEventListener('pointerup', function (ev) {
+  if (!drag) return;
+  var d = drag; drag = null; ghost.style.display = 'none';
+  document.querySelectorAll('.dropok').forEach(function (e) { e.classList.remove('dropok'); });
+  if (!d.moved) { if (d.from !== 'stack') attempt(vertexAction(d.v)); return; }
+  var z = dropAt(ev); if (!z) return;
+  if (d.home) { G.pos[d.v] = d.home; renderGraph(); }   // dropped on the board, not moved in the picture
+  var t = z.getAttribute('data-drop'), s = cur();
+  if (t === 'stack' && d.from !== 'stack') attempt({ op: 'p', v: d.v });
+  else if (t === 'tray') {
+    if (d.from === 'stack') attempt({ op: 'f' });
+    else attempt(s.stack.length && s.stack[s.stack.length - 1] === d.v ? { op: 'f' } : { op: 'f', v: d.v });
+  }
+  else if (t === 'bucket') attempt({ op: 'c', v: d.v });
+});
+document.addEventListener('pointercancel', function () { drag = null; ghost.style.display = 'none'; });
+// keyboard / click on vertex buttons (the drag path above handles pointer clicks)
+$('vrow').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-v]'); if (b && ev.detail === 0) attempt(vertexAction(+b.getAttribute('data-v'))); });
+
+/* ================= buttons ================= */
+$('orientBtn').onclick = function () { if (!playback) attempt({ op: 't' }); };
+$('finishBtn').onclick = function () { attempt({ op: 'f' }); };
+$('right').addEventListener('click', function (ev) {
+  if (ev.target.id === 'reverseBtn') attempt({ op: 'v' });
+  if (ev.target.id === 'closeBtn') attempt({ op: 'k' });
+});
+$('undoBtn').onclick = function () { if (RP.undoable[ops.length]) record({ op: 'u' }); };
+$('resetBtn').onclick = function () { if (ops.length && confirm('Clear the board and start again? (Your steps so far stay in the record.)')) record({ op: 'r' }); };
+$('checkBtn').onclick = check;
+$('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
+$('newGraphBtn').onclick = function () { location.hash = '#s=' + DOJO.practiceSeed() + '&n=' + $('sizeSel').value; };
+$('sizeSel').onchange = function () { location.hash = '#s=' + DOJO.practiceSeed() + '&n=' + this.value; };
+document.addEventListener('keydown', function (ev) {
+  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === 'z' && !playback) { ev.preventDefault(); $('undoBtn').click(); }
+  if (playback && ev.key === 'ArrowRight') step(1);
+  if (playback && ev.key === 'ArrowLeft') step(-1);
+});
+
+/* submit: an inline box (no pop-ups); the name is asked for only here */
+$('submitBtn').onclick = function () {
+  $('submitBox').hidden = false; submitWarn();
+  $('submitBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (!Q.name) $('nameInput').focus(); else makeLink();
+};
+$('nameInput').addEventListener('input', function () {
+  this.classList.remove('need');
+  Q.name = this.value.trim().replace(/\s+/g, ' '); if (!Q.name) delete Q.name;
+  saveHash(); $('linkArea').hidden = true; setupChrome(); submitWarn();
+});
+function submitWarn() { $('submitWarn').textContent = cur().done ? '' : 'You have not finished both passes. You can submit anyway, or finish first.'; }
+$('nameInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') makeLink(); });
+$('makeLinkBtn').onclick = function () { makeLink(); };
+function makeLink() {
+  if (exam() && !Q.name) { $('nameInput').classList.add('need'); $('nameInput').focus(); $('submitWarn').textContent = 'Enter your name first.'; return; }
+  var url = location.href.split('#')[0] + buildHash({ p: '1', at: Date.now().toString(36) });
+  $('submitLink').value = url; $('copyMsg').textContent = '';
+  $('linkArea').hidden = false; $('submitLink').select();
+  $('linkArea').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('copyBtn').onclick = async function () {
+  var t = $('submitLink').value;
+  try { await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Copied. Paste it into Canvas.'; }
+  catch (e) { $('submitLink').select(); document.execCommand('copy'); $('copyMsg').textContent = 'Copied (or press ⌘C / Ctrl+C now).'; }
+};
+$('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank'); };
+
+/* playback controls */
+function step(d) { stopPlay(); view = Math.max(0, Math.min(ops.length, view + d)); renderAll(); }
+function stopPlay() { if (playTimer) { clearInterval(playTimer); playTimer = null; } $('pbPlay').textContent = '▶ Play'; }
+$('pbFirst').onclick = function () { stopPlay(); view = 0; renderAll(); };
+$('pbLast').onclick = function () { stopPlay(); view = ops.length; renderAll(); };
+$('pbPrev').onclick = function () { step(-1); };
+$('pbNext').onclick = function () { step(1); };
+$('pbRange').oninput = function () { stopPlay(); view = +this.value; renderAll(); };
+$('steplog').onclick = function (ev) { var li = ev.target.closest('li'); if (li) { stopPlay(); view = +li.getAttribute('data-k'); renderAll(); } };
+$('pbPlay').onclick = function () {
+  if (playTimer) { stopPlay(); return; }
+  if (view >= ops.length) view = 0;
+  this.textContent = '⏸ Pause'; renderAll();
+  playTimer = setInterval(function () { if (view >= ops.length) { stopPlay(); return; } view++; renderAll(); }, 700);
+};
+$('pbContinue').onclick = function () { Q.a = KS.encodeOps(ops.slice(0, view)); delete Q.p; delete Q.at; location.hash = buildHash(); };
+
+/* instructor */
+$('keyLink').onclick = async function (ev) {
+  ev.preventDefault();
+  if (instructor) { if (confirm('Leave instructor view on this browser?')) { DOJO.forgetKey(); instructor = false; setupChrome(); renderSummary(); } return; }
+  var k = prompt('Instructor key:'); if (!k) return;
+  if (await DOJO.tryKey(k)) { instructor = true; setupChrome(); renderSummary(); } else alert('That key did not match.');
+};
+
+window.addEventListener('hashchange', function () { if (location.hash !== buildHash()) { load(); renderSummary(); } });
+(async function () { instructor = await DOJO.savedKeyOk(); load(); renderSummary(); })();
+})();
+</script>
+</body>
+</html>
