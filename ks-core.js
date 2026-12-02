@@ -260,6 +260,54 @@ function describe(o) {
   return s;
 }
 
+/* The moves among the first k that are still in force: not undone, not
+   refused, and after the last surviving start-over.                        */
+function liveMoves(ops, k) {
+  var live = [];
+  ops.slice(0, k).forEach(function (o, i) { if (o.op === 'u') live.pop(); else if (!o.x && !o.forged) live.push(i); });
+  for (var li = live.length - 1; li >= 0; li--) if (ops[live[li]].op === 'r') { live = live.slice(li + 1); break; }
+  return live;
+}
+/* The edge direction(s) each pass has used so far (after the first k moves). */
+function passOrients(ops, states, k) {
+  var o1 = new Set(), o2 = new Set();
+  liveMoves(ops, k).forEach(function (i) {
+    var o = ops[i], s = states[i];
+    if (o.op === 'p' || o.op === 'f') o1.add(s.orient);
+    if (o.op === 'c' || o.op === 'k') o2.add(s.orient);
+  });
+  return { o1: o1, o2: o2 };
+}
+
+/* ================= the condensed graph and the order =================
+   Why Kosaraju-Sharir works: number the true components 1, 2, ... by where
+   their first vertex (the leader) appears in the pass-2 order. If pass 1 ran
+   on the opposite edge direction to pass 2, every arrow of the condensed
+   graph, drawn as pass 2 sees it, points to a LOWER number: each search
+   starts in a component whose arrows lead only to components already found,
+   so it cannot leak. If both passes used the same direction, arrows point to
+   HIGHER numbers instead, and the search from component 1 follows them into
+   components not found yet ("leaks").
+   orient: the direction pass 2 uses (0 original, 1 reversed).
+   order:  the pass-2 order, or null before the finished list is reversed.  */
+function condensation(G, TRUE, order, orient) {
+  var comp = new Array(G.n);
+  TRUE.forEach(function (c, ci) { c.forEach(function (v) { comp[v] = ci; }); });
+  var seen = new Set(), edges = [];
+  G.edges.forEach(function (e) {
+    var a = comp[e[0]], b = comp[e[1]]; if (a === b) return;
+    if (orient) { var t = a; a = b; b = t; }
+    var k = a + '>' + b; if (!seen.has(k)) { seen.add(k); edges.push([a, b]); }
+  });
+  var rank = new Array(TRUE.length).fill(null), leader = new Array(TRUE.length).fill(null), r = 0;
+  if (order) order.forEach(function (v) { if (rank[comp[v]] === null) { rank[comp[v]] = ++r; leader[comp[v]] = v; } });
+  var leaks = order ? edges.filter(function (e) { return rank[e[1]] > rank[e[0]]; }) : [];
+  // levels for a left-to-right layout: longest path from a source
+  var level = new Array(TRUE.length).fill(0);
+  for (var it = 0; it < TRUE.length; it++) edges.forEach(function (e) { level[e[1]] = Math.max(level[e[1]], level[e[0]] + 1); });
+  return { comp: comp, edges: edges, rank: rank, leader: leader, leaks: leaks, level: level, orient: orient };
+}
+
 /* ================= links =================
    #s=<seed>&n=<vertices>[&g=<edges>][&st=<start>][&lock=1][&per=1][&r=..]
     [&t0=..][&name=..][&p=1][&at=..][&a=<moves>][&z=<seal>]
@@ -290,11 +338,7 @@ function analyze(link) {
   var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
   var o1 = new Set(), o2 = new Set(), bounce = [0, 0], firstToggle = null, toggledBeforeFirstPush = false, pushed = false;
   var midToggles = 0, reverseAt = null, forged = 0, undos = 0, restarts = 0, finishWaits = [], pushWaits = [];
-  // the moves still in force at the end: not undone, and after the last surviving start-over
-  var live = [];
-  ops.forEach(function (o, i) { if (o.op === 'u') live.pop(); else if (!o.x && !o.forged) live.push(i); });
-  for (var li = live.length - 1; li >= 0; li--) if (ops[live[li]].op === 'r') { live = live.slice(li + 1); break; }
-  var isLive = new Set(live);
+  var live = liveMoves(ops, ops.length);
   ops.forEach(function (o, i) {
     var s = S[i], ph = s.phase - 1;
     if (o.forged) forged++;
@@ -354,5 +398,6 @@ var METHOD_TEXT = {
 root.KS = { generate: generate, parseGraph: parseGraph, graphOf: graphOf, startOf: startOf, clampN: clampN, sccs: sccs, reach: reach,
   emptyState: emptyState, whyNot: whyNot, apply: apply, replay: replay, nextRoot: nextRoot,
   encodeOps: encodeOps, decodeOps: decodeOps, describe: describe,
-  FIELDS: FIELDS, seal: SEALER.seal, sealOk: SEALER.ok, analyze: analyze, METHOD_TEXT: METHOD_TEXT };
+  FIELDS: FIELDS, seal: SEALER.seal, sealOk: SEALER.ok, analyze: analyze, METHOD_TEXT: METHOD_TEXT,
+  liveMoves: liveMoves, passOrients: passOrients, condensation: condensation };
 })(typeof window !== 'undefined' ? window : global);

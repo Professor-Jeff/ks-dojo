@@ -44,6 +44,34 @@ Link, seal and grading conventions follow the SCC explorer
   drags. Edge direction is shown by arrowheads, the reversed view by a text
   label, pressed button and frame (not colour alone).
 
+## Condensed graph (an answer view)
+
+A **Condensed graph** button (practice seeds, instructor, practice-link
+playback; never on a student's exam link) opens a card under the board that
+shows why the algorithm works:
+
+- one box per true component, laid out left to right, with arrows drawn the
+  way pass 2 follows them (or as currently shown, before pass 2 starts);
+- each box numbered by where its component's **first vertex** (its leader)
+  appears in the student's pass-2 order; the order strip underneath is
+  coloured by true component with the leaders ringed and numbered;
+- when pass 1 and pass 2 used opposite edge directions, **every arrow points
+  to a lower number**: each search starts in a component whose arrows lead
+  only to components already found, so it cannot leak (pass 2 peels them off
+  from the right). With the same direction in both passes, arrows point to
+  higher numbers and are drawn red and dashed: those are the leaks that merge
+  components;
+- only the leaders follow the condensed graph; the rest of each component can
+  sit anywhere in the order, and a different valid order changes the numbers
+  but not the rule;
+- during pass 2 (and while scrubbing playback) finished components grey out
+  and the open search is dashed.
+
+Box colours follow the numbers, so in a correct run they match the board's
+component buckets. The rule is checked in `ks-core.js` `condensation()`;
+on 800 random runs, opposite directions never leaked and the same direction
+always did.
+
 ## Links
 
 All state lives in the URL hash.

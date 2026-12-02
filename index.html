@@ -98,6 +98,14 @@
   .summary dt { color: var(--muted); } .summary dd { margin: 0; }
   .warn { color: var(--bad); font-weight: 600; }
   #controls { margin-top: 1rem; }
+  #condCard { margin-top: 1rem; }
+  #condSvg { width: 100%; height: auto; display: block; max-height: 60vh; }
+  .cond-cap { font-size: .9rem; line-height: 1.4; margin: .4rem 0; max-width: 60rem; }
+  .cond-cap.bad { color: var(--bad); }
+  .ordstrip { display: flex; flex-wrap: wrap; gap: .55rem .35rem; align-items: flex-end; margin-top: .3rem; }
+  .ordstrip .cell { display: flex; flex-direction: column; align-items: center; gap: .1rem; }
+  .ordstrip .rk { font-size: .75rem; font-weight: 700; height: 1rem; color: var(--ink); }
+  .ordstrip .chip.leader { outline: 3px solid #1f2328; outline-offset: 2px; }
   #submitBox { margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .65rem; }
   #submitBox h3 { margin: 0 0 .45rem; font-size: 1rem; }
   #submitBox label { display: block; font-size: .9rem; margin-bottom: .2rem; }
@@ -147,6 +155,7 @@
           <button id="newGraphBtn">New graph</button>
         </span>
         <span class="grow"></span>
+        <button id="condBtn" aria-pressed="false" title="Show each strongly connected component as one box, numbered by your order">Condensed graph</button>
         <span id="orientNote" aria-live="polite"></span>
         <button id="orientBtn" aria-pressed="false" title="Draw every edge the other way round">⇄ Reversed edges</button>
       </div>
@@ -167,6 +176,13 @@
       <div id="right"></div>
     </section>
   </div>
+
+  <section class="card" id="condCard" hidden>
+    <h2>Condensed graph <span class="sp"></span><span class="meta" id="condSub" style="margin:0"></span></h2>
+    <svg id="condSvg" role="img"></svg>
+    <p class="cond-cap" id="condCap"></p>
+    <div id="condOrder"></div>
+  </section>
 
   <div class="card" id="controls">
     <div class="bar editonly">
@@ -220,7 +236,7 @@ function saveHash() {
 
 /* ================= state ================= */
 var instructor = false, playback = false, G, TRUE, REACH, START, ops = [], RP, view = 0, lastT = Date.now();
-var showAns = false, playTimer = null, sealBad = false, sealDropped = false, restored = false, bounceV = null, bounceTimer = null;
+var condOn = false, showAns = false, playTimer = null, sealBad = false, sealDropped = false, restored = false, bounceV = null, bounceTimer = null;
 var PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#86bcb6', '#d37295', '#8cd17d', '#a0cbe8', '#ffbe7d'];
 function textOn(hex) { var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return (r * .299 + g * .587 + b * .114) > 150 ? '#111' : '#fff'; }
 function cur() { return RP.states[view]; }
@@ -251,6 +267,7 @@ function load() {
   var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
   lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
   showAns = false; stopPlay();
+  condOn = playback && canSeeAnswers();
   $('submitBox').hidden = true; $('linkArea').hidden = true;
   document.body.classList.toggle('pb', playback);
   if (!playback) saveHash();
@@ -273,6 +290,8 @@ function setupChrome() {
   $('practiceBar').style.display = exam() || Q.g ? 'none' : '';
   $('checkBtn').style.display = canSeeAnswers() ? '' : 'none';
   $('showAnsBtn').style.display = canSeeAnswers() ? '' : 'none';
+  $('condBtn').style.display = canSeeAnswers() ? '' : 'none';
+  if (!canSeeAnswers()) condOn = false;
   var sel = $('sizeSel'); sel.innerHTML = '';
   for (var k = 5; k <= 12; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
   if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
@@ -457,7 +476,77 @@ function renderSummary() {
   if (showKey) row('True components', TRUE.map(function (c) { return '{' + c.join(', ') + '}'; }).join(' '));
   $('pbSummary').innerHTML = '<dl class="summary">' + rows.join('') + '</dl>';
 }
-function renderAll() { renderGraph(); renderBoard(); renderPlayback(); }
+function renderAll() { renderGraph(); renderBoard(); renderPlayback(); renderCond(); }
+
+/* ================= condensed graph (an answer view) =================
+   One box per true component, numbered by where its first vertex (ringed in
+   the order strip) appears in the pass-2 order. Arrows are drawn as pass 2
+   follows them; one that points to a higher number is a leak.            */
+/* numbered components take the colour of the pass-2 component found in that
+   position, so in a correct run the boxes match the board's buckets */
+function trueFill(ci, C) { return C && C.rank[ci] !== null ? PALETTE[(C.rank[ci] - 1) % PALETTE.length] : TRUE[ci].length > 1 ? PALETTE[ci % PALETTE.length] : '#ffffff'; }
+function renderCond() {
+  $('condBtn').setAttribute('aria-pressed', condOn ? 'true' : 'false');
+  $('condCard').hidden = !condOn;
+  if (!condOn) return;
+  var s = cur(), P = KS.passOrients(ops, RP.states, view);
+  var known = P.o2.size === 1, orient = known ? P.o2.values().next().value : s.orient;
+  var C = KS.condensation(G, TRUE, s.order, orient), k = TRUE.length, cs = $('condSvg');
+  var dirWord = orient ? 'reversed' : 'original';
+  $('condSub').textContent = TRUE.length + ' components · arrows ' + (known ? 'as pass 2 followed them' : 'as currently shown') + ' (' + dirWord + ' edges)';
+  // layout: columns by level, sinks of the drawing at the right
+  var L = Math.max.apply(null, C.level), cols = [];
+  for (var ci = 0; ci < k; ci++) (cols[C.level[ci]] = cols[C.level[ci]] || []).push(ci);
+  cols.forEach(function (col) { col.sort(function (a, b) { return (C.rank[a] || 99) - (C.rank[b] || 99) || a - b; }); });
+  var rows = Math.max.apply(null, cols.map(function (c) { return c ? c.length : 0; })), W = 900, H = Math.max(140, rows * 86 + 30);
+  var colW = L ? (W - 200) / L : 0, box = [];
+  cols.forEach(function (col, lv) { col.forEach(function (ci, j) {
+    var label = TRUE[ci].length > 1 ? '{' + TRUE[ci].join(', ') + '}' : String(TRUE[ci][0]);
+    var hw = Math.max(34, 14 + label.length * 4.9);
+    box[ci] = { x: (L ? 100 + lv * colW : W / 2), y: H / 2 + (j - (col.length - 1) / 2) * 86, hw: hw, hh: 22, label: label };
+  }); });
+  cs.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  cs.innerHTML = '';
+  var defs = el('defs', {}, cs);
+  [['carr', '#59636e'], ['carrBad', '#b42318']].forEach(function (a) {
+    var mk = el('marker', { id: a[0], viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+    el('path', { d: 'M0,0 L10,5 L0,10 z', fill: a[1] }, mk);
+  });
+  var leakSet = new Set(C.leaks.map(function (e) { return e[0] + '>' + e[1]; }));
+  C.edges.forEach(function (e) {
+    var A = box[e[0]], B = box[e[1]], bad = leakSet.has(e[0] + '>' + e[1]);
+    var x1 = A.x + A.hw, y1 = A.y, x2 = B.x - B.hw - 3, y2 = B.y, dx = Math.max(30, (x2 - x1) / 2);
+    el('path', { class: 'edge', d: 'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2,
+      'marker-end': bad ? 'url(#carrBad)' : 'url(#carr)', style: bad ? 'stroke:#b42318;stroke-width:2.8;stroke-dasharray:7 4' : '' }, cs);
+  });
+  var openCi = new Set(); if (s.phase === 2 && s.open) s.comps[s.comps.length - 1].forEach(function (v) { openCi.add(C.comp[v]); });
+  for (var c2 = 0; c2 < k; c2++) {
+    var b = box[c2], done = s.phase === 2 && !s.done && TRUE[c2].every(function (v) { return s.placed[v]; }) && !openCi.has(c2);
+    var g = el('g', { transform: 'translate(' + b.x + ',' + b.y + ')', opacity: done ? .35 : 1 }, cs);
+    var fill = trueFill(c2, C);
+    el('rect', { x: -b.hw, y: -b.hh, width: 2 * b.hw, height: 2 * b.hh, rx: 20, fill: fill, stroke: '#333', 'stroke-width': openCi.has(c2) ? 3 : 2, 'stroke-dasharray': openCi.has(c2) ? '6 3' : '' }, g);
+    var t = el('text', { fill: textOn(fill), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-weight': 700, 'font-size': 15 }, g); t.textContent = b.label;
+    if (C.rank[c2] !== null) {
+      el('circle', { cx: -b.hw + 2, cy: -b.hh + 2, r: 13, fill: '#1f2328' }, g);
+      var rt = el('text', { x: -b.hw + 2, y: -b.hh + 2, fill: '#fff', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-weight': 700, 'font-size': 13 }, g); rt.textContent = C.rank[c2];
+    }
+  }
+  cs.setAttribute('aria-label', 'Condensed graph: ' + TRUE.map(function (c, ci) { return (C.rank[ci] !== null ? 'number ' + C.rank[ci] + ' ' : '') + '{' + c.join(', ') + '}'; }).join('; ') +
+    '. Arrows: ' + C.edges.map(function (e) { return box[e[0]].label + ' to ' + box[e[1]].label + (leakSet.has(e[0] + '>' + e[1]) ? ' (leak)' : ''); }).join('; '));
+  // caption
+  var cap = $('condCap'), sameDir = P.o1.size === 1 && P.o1.has(orient);
+  cap.classList.toggle('bad', C.leaks.length > 0);
+  if (!s.order) cap.innerHTML = 'One box per strongly connected component. Numbers appear once the finished list is reversed: they show where each component\'s first vertex lands in the order.';
+  else if (!C.leaks.length) cap.innerHTML = 'Each box is numbered by where its component\'s first vertex (ringed below) appears in the order. <b>Every arrow points to a lower number</b>, so each pass-2 search starts in a component whose arrows lead only to components already found: it cannot leak out. Searches peel the components off from the right.';
+  else cap.innerHTML = '<b>' + C.leaks.length + ' arrow' + (C.leaks.length > 1 ? 's point' : ' points') + ' to a higher number</b> (red, dashed): the search from that component can follow ' + (C.leaks.length > 1 ? 'them' : 'it') + ' into a component not found yet, so components merge.' + (sameDir ? ' Pass 1 used the same edge direction as these arrows.' : '');
+  // order strip
+  if (!s.order) { $('condOrder').innerHTML = ''; return; }
+  $('condOrder').innerHTML = '<div class="section-label">Order, colored by true component (first vertex of each ringed and numbered)</div><div class="ordstrip">' +
+    s.order.map(function (v) {
+      var ci = C.comp[v], f = trueFill(ci, C), lead = C.leader[ci] === v;
+      return '<span class="cell"><span class="rk">' + (lead ? C.rank[ci] : '') + '</span><span class="chip' + (lead ? ' leader' : '') + '" style="background:' + f + ';color:' + textOn(f) + '">' + v + '</span></span>';
+    }).join('') + '</div><p class="hint">Only the ringed vertices follow the condensed graph; the rest of each component can sit anywhere in the order.' + (C.leaks.length ? '' : ' A different valid order gives different numbers, but the arrows still all point to lower numbers.') + '</p>';
+}
 
 /* ================= check (practice / instructor) ================= */
 function check() {
@@ -535,6 +624,7 @@ $('undoBtn').onclick = function () { if (RP.undoable[ops.length]) record({ op: '
 $('resetBtn').onclick = function () { if (ops.length && confirm('Clear the board and start again? (Your steps so far stay in the record.)')) record({ op: 'r' }); };
 $('checkBtn').onclick = check;
 $('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
+$('condBtn').onclick = function () { condOn = !condOn; renderCond(); if (condOn) $('condCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
 $('newGraphBtn').onclick = function () { location.hash = '#s=' + DOJO.practiceSeed() + '&n=' + $('sizeSel').value; };
 $('sizeSel').onchange = function () { location.hash = '#s=' + DOJO.practiceSeed() + '&n=' + this.value; };
 document.addEventListener('keydown', function (ev) {
