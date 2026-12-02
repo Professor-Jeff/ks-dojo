@@ -13,7 +13,7 @@ Design brief and decisions: profjeff `notes/kosaraju-sharir-dojo-spec.md`.
 Link, seal and grading conventions follow the SCC explorer
 (`Professor-Jeff/scc-explorer`), not the Sorting Dojo's `?session=` base64.
 
-**Planned live URL:** https://professor-jeff.github.io/ks-dojo/ (repo not created yet)
+**Live:** https://professor-jeff.github.io/ks-dojo/ · grader: https://professor-jeff.github.io/ks-dojo/grade.html
 
 ## The board
 
@@ -111,9 +111,15 @@ Opening a submitted link shows a summary above the step list:
   mid-pass, fast, no slips, late) and CSV. Scores go to Canvas through its own
   **KS → Canvas** bookmarklet (same mechanism as the SCC one).
 
+## Deploying
+
+Edit locally in `~/Documents/Projects/ks_dojo`, commit, and push to `main`;
+GitHub Pages redeploys within about a minute. Changing `ks-core.js` or
+`dojo-core.js` can change how already-submitted links replay or seal: keep
+the move rules, encoding and seal stable, or bump `v`.
+
 ## Not done yet
 
-- GitHub repo `Professor-Jeff/ks-dojo` and Pages deploy.
 - "Exam mode" that forces the lowest-numbered neighbour first (single
   gradable order). Not needed: any valid order is accepted.
 - Canvas quiz questions / bank.
