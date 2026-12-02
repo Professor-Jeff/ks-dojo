@@ -72,6 +72,29 @@ component buckets. The rule is checked in `ks-core.js` `condensation()`;
 on 800 random runs, opposite directions never leaked and the same direction
 always did.
 
+## Demo links
+
+`#demo=1&s=<seed>&n=<n>` (or `&g=…&st=…`), optionally `&m=mirror`, plays a
+**correct run** that the page computes itself (lowest-numbered neighbour
+first, new roots in increasing order), so the link is short and carries no
+steps. It autoplays at about 1.4 s per step (Slow / Normal / Fast), and each
+step is shown in two beats: a pointer moves to the button or vertex being
+clicked and rings it, then the board updates. A narration line explains every
+step (why this push, why this call returns, why pass 2 switches direction,
+where each component starts). The step list and summary are hidden; the
+condensed graph opens when the run finishes. *Keep working from this step*
+turns the demo into a practice board at that point.
+
+Get a demo link from the **Demo link…** button (practice graphs, or with the
+instructor key on any non-exam graph): it gives a Sedgewick and a mirror link.
+Demo links reveal the answer, so they carry their own seal (`dz`) and are
+refused, falling back to the plain exercise, when edited, when they carry
+`lock`/`per`, or when a non-practice graph has no valid seal. As with `z`, the
+key is in the page: honest-people-honest.
+
+The press highlight and Slow / Normal / Fast speed also apply to ordinary
+playback of submitted links.
+
 ## Links
 
 All state lives in the URL hash.

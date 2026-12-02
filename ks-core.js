@@ -308,6 +308,48 @@ function condensation(G, TRUE, order, orient) {
   return { comp: comp, edges: edges, rank: rank, leader: leader, leaks: leaks, level: level, orient: orient };
 }
 
+/* ================= demo: a correct run =================
+   method 'sedgewick' (pass 1 on the reversed graph, pass 2 on the original)
+   or 'mirror' (the other way round). Searches take the lowest-numbered
+   unvisited neighbour first and new roots in increasing order (start first
+   if given), so the run is one a student could make by hand.              */
+function demoRun(G, method, start) {
+  var o1 = method === 'mirror' ? 0 : 1, ops = [];
+  function add(op) { op.dt = 2; ops.push(op); }
+  if (o1) add({ op: 't' });
+  var vis = new Array(G.n).fill(false), post = [];
+  function dfs(u) {
+    vis[u] = true; add({ op: 'p', v: u });
+    G.out[o1][u].forEach(function (w) { if (!vis[w]) dfs(w); });
+    add({ op: 'f' }); post.push(u);
+  }
+  var roots = Array.from({ length: G.n }, function (_, i) { return i; });
+  if (start != null) roots.unshift(start);
+  roots.forEach(function (r) { if (!vis[r]) dfs(r); });
+  add({ op: 'v' });
+  add({ op: 't' });                                  // pass 2 on the other direction
+  var order = post.slice().reverse(), placed = new Array(G.n).fill(false);
+  function dfs2(u) { placed[u] = true; add({ op: 'c', v: u }); G.out[1 - o1][u].forEach(function (w) { if (!placed[w]) dfs2(w); }); }
+  order.forEach(function (r) { if (!placed[r]) { dfs2(r); add({ op: 'k' }); } });
+  return ops;
+}
+/* Demo links (#demo=1&...) show a full correct run, so on anything but a
+   practice seed they need this seal, which the page writes only for the
+   instructor (or on practice graphs). Honest-people-honest, like z.        */
+var DEMO_FIELDS = ['demo', 's', 'n', 'g', 'st', 'm'];
+var DEMO_SEALER = D.makeSealer([88, 79, 70, 68, 95, 90, 67, 79, 92, 70, 89, 73, 72, 95, 70, 79, 88, 86, 74, 89].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join(''), DEMO_FIELDS);
+function demoLink(base, q) {
+  var d = { demo: '1', s: q.s, n: q.n, g: q.g, st: q.st, m: q.m === 'mirror' ? 'mirror' : undefined };
+  var parts = []; DEMO_FIELDS.forEach(function (k) { if (d[k] !== undefined && d[k] !== null && d[k] !== '') parts.push(k + '=' + D.enc(d[k])); });
+  return base + '#' + parts.join('&') + '&dz=' + DEMO_SEALER.seal(d);
+}
+function demoOk(q) {
+  if (q.lock || q.per) return false;                           // never an exam graph
+  if (!q.g && /^[a-z0-9]{6}$/.test(q.s || '')) return true;    // practice seed
+  var d = {}; DEMO_FIELDS.forEach(function (k) { d[k] = q[k]; });
+  return q.dz === DEMO_SEALER.seal(d);
+}
+
 /* ================= links =================
    #s=<seed>&n=<vertices>[&g=<edges>][&st=<start>][&lock=1][&per=1][&r=..]
     [&t0=..][&name=..][&p=1][&at=..][&a=<moves>][&z=<seal>]
@@ -399,5 +441,6 @@ root.KS = { generate: generate, parseGraph: parseGraph, graphOf: graphOf, startO
   emptyState: emptyState, whyNot: whyNot, apply: apply, replay: replay, nextRoot: nextRoot,
   encodeOps: encodeOps, decodeOps: decodeOps, describe: describe,
   FIELDS: FIELDS, seal: SEALER.seal, sealOk: SEALER.ok, analyze: analyze, METHOD_TEXT: METHOD_TEXT,
-  liveMoves: liveMoves, passOrients: passOrients, condensation: condensation };
+  liveMoves: liveMoves, passOrients: passOrients, condensation: condensation,
+  demoRun: demoRun, demoLink: demoLink, demoOk: demoOk };
 })(typeof window !== 'undefined' ? window : global);
