@@ -352,17 +352,37 @@ function setupChrome() {
 function attempt(op) {
   if (playback) return false;
   if (view !== ops.length) view = ops.length;
-  var why = KS.whyNot(G, cur(), op, START);
+  var why = KS.whyNot(G, cur(), op, START), tip = why && canSeeAnswers() ? skipTip(cur(), op) : '';
   if (why) op.x = true;
   record(op);
   if (why) {
     bounceV = op.v != null ? op.v : (op.op === 'f' && cur().stack.length ? cur().stack[cur().stack.length - 1] : null);
-    $('feedback').innerHTML = '<div class="fb bad">✗ ' + esc(why) + '</div>';
+    $('feedback').innerHTML = '<div class="fb bad">✗ ' + esc(why) + '</div>' + tip;
     clearTimeout(bounceTimer); bounceTimer = setTimeout(function () { bounceV = null; renderAll(); }, 500);
     renderAll();
     return false;
   }
   return true;
+}
+/* Practice hint: the move was refused, but it would have been legal had the
+   student first pressed Finish top (pass 1) or Close component (pass 2),
+   steps they most likely did in their head without pressing.              */
+function skipTip(s, op) {
+  if (op.op === 'f' || op.op === 'k' || op.op === 't' || op.op === 'r') return '';
+  var t = s, done = [], filler = s.phase === 1 ? { op: 'f' } : { op: 'k' };
+  for (var i = 0; i < G.n; i++) {
+    if (KS.whyNot(G, t, filler, START)) return '';
+    done.push(t.phase === 1 ? t.stack[t.stack.length - 1] : t.comps.length);
+    t = KS.apply(G, t, filler);
+    if (!KS.whyNot(G, t, op, START)) break;
+    if (t.phase !== 1) return '';                  // pass 2: one close at most
+  }
+  if (KS.whyNot(G, t, op, START)) return '';
+  var then = op.op === 'p' ? ' Then push <b>' + op.v + '</b>.' : op.op === 'v' ? ' Then reverse the list.' : op.op === 'c' ? ' Then <b>' + op.v + '</b> starts the next search.' : '';
+  if (s.phase === 2) return '<div class="fb info">💡 Did you mean to <b>close component ' + done[0] + '</b> first? Nothing new is reachable from it, so its search is over: press Close component.' + then + '</div>';
+  var list = done.map(function (v) { return '<b>' + v + '</b>'; }), one = done.length === 1;
+  return '<div class="fb info">💡 Did you mean to <b>finish ' + (one ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]) + '</b> first? ' +
+    (one ? 'It has' : 'Each, in turn, has') + ' no unvisited neighbors left on the edges shown, so ' + (one ? 'its call returns' : 'their calls return') + ': press Finish top' + (one ? '' : ' for each') + '.' + then + '</div>';
 }
 function record(op) {
   var now = Date.now(); op.dt = Math.max(0, Math.round((now - lastT) / 1000)); lastT = now;
