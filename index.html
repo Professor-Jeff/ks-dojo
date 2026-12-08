@@ -352,7 +352,7 @@ function setupChrome() {
 function attempt(op) {
   if (playback) return false;
   if (view !== ops.length) view = ops.length;
-  var why = KS.whyNot(G, cur(), op, START), tip = why && canSeeAnswers() ? skipTip(cur(), op) : '';
+  var why = KS.whyNot(G, cur(), op, START), tip = why && canSeeAnswers() ? skipTip(cur(), op) || decideTip(cur(), op) : '';
   if (why) op.x = true;
   record(op);
   if (why) {
@@ -383,6 +383,29 @@ function skipTip(s, op) {
   var list = done.map(function (v) { return '<b>' + v + '</b>'; }), one = done.length === 1;
   return '<div class="fb info">💡 Did you mean to <b>finish ' + (one ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]) + '</b> first? ' +
     (one ? 'It has' : 'Each, in turn, has') + ' no unvisited neighbors left on the edges shown, so ' + (one ? 'its call returns' : 'their calls return') + ': press Finish top' + (one ? '' : ' for each') + '.' + then + '</div>';
+}
+/* Practice hint for the other button of a pair: Finish top refused while
+   the top still has an unvisited neighbor (push it), Close component refused
+   while the search can still reach a vertex (add it).                     */
+function decideTip(s, op) {
+  var arr = '</b> → <b>', dir = s.orient ? 'reversed' : 'original';
+  if (op.op === 'f' && s.phase === 1 && s.stack.length) {
+    var top = s.stack[s.stack.length - 1];
+    if (op.v != null && op.v !== top) return '';
+    var nb = G.out[s.orient][top].filter(function (w) { return !s.vis[w]; });
+    if (!nb.length) return '';
+    var list = nb.map(function (w) { return '<b>' + w + '</b>'; }), one = nb.length === 1;
+    return '<div class="fb info">💡 Perhaps you should <b>push</b> ' + (one ? list[0] : list.slice(0, -1).join(', ') + ' or ' + list[list.length - 1]) + '? ' +
+      'The edge' + (one ? ' <b>' + top + arr + nb[0] + '</b>' : 's from <b>' + top + '</b>') + ' (' + dir + ' edges) ' + (one ? 'leads' : 'lead') + ' to ' + (one ? 'a vertex' : 'vertices') + ' not visited yet, so the search goes there before ' + top + '\'s call returns.</div>';
+  }
+  if (op.op === 'k' && s.phase === 2 && s.open) {
+    var cc = s.comps[s.comps.length - 1];
+    for (var i = 0; i < cc.length; i++) {
+      var w = G.out[s.orient][cc[i]].filter(function (x) { return !s.placed[x]; })[0];
+      if (w !== undefined) return '<div class="fb info">💡 Perhaps you should <b>add ' + w + '</b> to the component? The edge <b>' + cc[i] + arr + w + '</b> (' + dir + ' edges) reaches it, so this search is not over yet.</div>';
+    }
+  }
+  return '';
 }
 function record(op) {
   var now = Date.now(); op.dt = Math.max(0, Math.round((now - lastT) / 1000)); lastT = now;
