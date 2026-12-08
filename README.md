@@ -95,6 +95,26 @@ key is in the page: honest-people-honest.
 The press highlight and Slow / Normal / Fast speed also apply to ordinary
 playback of submitted links.
 
+## Test me (self-test)
+
+Practice pages have a **Test me** button: a fresh random graph with
+`test=1`. Until every vertex is in a component or the student presses **End
+test**, the page behaves like an exam: no Check, Show answer, condensed
+graph, demo links or 💡 hints, and refused moves get only the plain message.
+Then a **test report** shows the exam-style score (components exactly right;
+0 if the test ended early), the edge direction each pass used (so the
+same-direction mistake is named), refused moves per pass, undos and time;
+the answer views and hints come back for a review run. End test is logged
+(`e`) and cannot be undone.
+
+Exam protection does not depend on hiding this: answers are offered only for
+practice seeds (six lowercase letters/digits) or with the key, and exam
+seeds like `F26-KS-1` never qualify. **Never use a six-character lowercase
+seed for an exam**: deleting `lock=1` would turn it into a practice graph.
+A Test me link submitted as an exam answer is flagged red in the grader
+(*not exam*, *self-test*). `test=1` is sealed with its own key, so adding or
+removing it by hand breaks the seal, and older links keep their seals.
+
 ## Links
 
 All state lives in the URL hash.
@@ -108,14 +128,14 @@ All state lives in the URL hash.
 
 Parameters: `v` format version (1), `s` seed, `n` vertices (4–14; picker
 offers 5–12), `g` explicit edges (`u-v` means u → v, joined by `.`), `st`
-start vertex, `lock=1` exam mode, `per=1` per-student graph, `r` that
+start vertex, `test=1` self-test, `lock=1` exam mode, `per=1` per-student graph, `r` that
 student's code, `t0` start time, `name`, `a` step log, `p=1` playback, `at`
 submit time, `z` seal.
 
 **Step log** (`a`): `<seconds since previous>[x]<op><vertex>` joined by `_`.
 Ops: `t` switch edge direction, `p` push, `f` finish top, `v` reverse the
 finished list, `c` add to component, `k` close component, `r` start over,
-`u` undo. A leading `x` marks a refused move (`xp4`, `xf`). The orientation
+`u` undo, `e` end self-test. A leading `x` marks a refused move (`xp4`, `xf`). The orientation
 of each move is rebuilt by replaying the `t` steps. A finished 8-vertex run is
 roughly 250–350 characters.
 

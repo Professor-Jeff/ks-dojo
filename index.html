@@ -113,6 +113,8 @@
   .warn { color: var(--bad); font-weight: 600; }
   #controls { margin-top: 1rem; }
   #condCard { margin-top: 1rem; }
+  #testReport { margin-bottom: 1rem; border-color: var(--accent); }
+  #testReport h2 .score { font-size: 1.5rem; }
   #condSvg { width: 100%; height: auto; display: block; max-height: 60vh; }
   .cond-cap { font-size: .9rem; line-height: 1.4; margin: .4rem 0; max-width: 60rem; }
   .cond-cap.bad { color: var(--bad); }
@@ -163,12 +165,16 @@
     </div>
   </div>
 
+  <div class="banner" id="testBar" hidden><b>Self-test.</b> No hints, Check or answers until every vertex is in a component (or you end the test); then you get a report. <button id="endTestBtn" title="Stop here and see the report">End test</button></div>
+  <div class="card" id="testReport" hidden></div>
+
   <div class="board">
     <section class="card graphcard" id="graphCard">
       <div class="bar">
         <span class="editonly bar" id="practiceBar" style="margin:0">
           <label>Vertices <select id="sizeSel"></select></label>
           <button id="newGraphBtn">New graph</button>
+          <button id="testBtn" title="A fresh graph with no hints, Check or answers until you finish, then a report on how you did">Test me</button>
         </span>
         <span class="grow"></span>
         <button id="condBtn" aria-pressed="false" title="Show each strongly connected component as one box, numbered by your order">Condensed graph</button>
@@ -231,8 +237,8 @@
 <div id="ghost"></div>
 <div id="cursor" aria-hidden="true"></div>
 
-<script src="dojo-core.js"></script>
-<script src="ks-core.js"></script>
+<script src="dojo-core.js?v=2"></script>
+<script src="ks-core.js?v=2"></script>
 <script>
 (function () {
 'use strict';
@@ -298,6 +304,7 @@ function load() {
   if (!playback) saveHash();
   setupChrome();
   renderAll();
+  renderReport();
   $('feedback').innerHTML = '';
   if (restored) $('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
   if (sealDropped) $('feedback').innerHTML = '<div class="fb bad">The steps in this link were edited by hand, so they were not loaded. Start from the beginning.</div>';
@@ -310,11 +317,20 @@ document.addEventListener('click', function (ev) {
   var base = {}; ['v', 's', 'n', 'g', 'st', 'lock', 'per'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
   Q = base; history.replaceState(null, '', buildHash()); load();
 });
-function canSeeAnswers() { return instructor || demo || DOJO.isPracticeSeed(Q); }
+function canSeeAnswers() { return instructor || demo || (DOJO.isPracticeSeed(Q) && !testing()); }
+/* Self-test (test=1): hints and answers stay hidden until every vertex is in
+   a component or the student ends the test; after that it is practice again. */
+function testEndIndex() {   // number of moves when the test ended, or -1
+  for (var i = 0; i < ops.length; i++) if ((ops[i].op === 'e' && !ops[i].x) || RP.states[i + 1].done) return i + 1;
+  return -1;
+}
+function testing() { return Q.test === '1' && !playback && testEndIndex() < 0; }
 
 function setupChrome() {
   $('keyLink').parentNode.style.display = exam() && !playback && !instructor ? 'none' : '';
-  $('practiceBar').style.display = exam() || Q.g ? 'none' : '';
+  $('practiceBar').style.display = exam() || Q.g || testing() ? 'none' : '';
+  $('testBtn').style.display = Q.test === '1' ? 'none' : '';
+  $('testBar').hidden = !testing();
   $('checkBtn').style.display = canSeeAnswers() ? '' : 'none';
   $('showAnsBtn').style.display = canSeeAnswers() ? '' : 'none';
   $('condBtn').style.display = canSeeAnswers() ? '' : 'none';
@@ -341,7 +357,7 @@ function setupChrome() {
     var when = DOJO.toDate(Q.at);
     $('pbBanner').innerHTML =
       '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
-      '<b>Playback</b> of a submitted answer' + (when ? ', submitted ' + when.toLocaleString() : '') + '. Step through it with the controls; this view is read-only.' +
+      '<b>Playback</b> of a submitted answer' + (Q.test === '1' ? ' (a self-test from Test me)' : '') + (when ? ', submitted ' + when.toLocaleString() : '') + '. Step through it with the controls; this view is read-only.' +
       (!exam() ? '<div class="fb info" style="margin:.5rem 0 0">Practice-mode link (no <code>lock=1</code>): not taken from an exam link.</div>' : '') +
       (sealBad ? '<div class="fb bad" style="margin:.5rem 0 0"><b>⚠ This link was edited after it was created.</b> Its steps, times and answer may not be what the student actually did in the page.</div>' : '');
     document.title = (Q.name || 'No name') + ' · KS Dojo answer';
@@ -416,7 +432,8 @@ function record(op) {
   saveHash();
   $('linkArea').hidden = true;
   $('feedback').innerHTML = '';
-  if (cur().done && !op.x) $('feedback').innerHTML = '<div class="fb info">Every vertex is in a component: <b>' + cur().comps.length + '</b> component' + (cur().comps.length > 1 ? 's' : '') + '. ' + (canSeeAnswers() ? 'Press Check, or Submit.' : 'Submit when you are ready.') + '</div>';
+  if (Q.test === '1' && !op.x && (op.op === 'e' || cur().done) && testEndIndex() === ops.length) { setupChrome(); renderAll(); renderReport(); }
+  else if (cur().done && !op.x) $('feedback').innerHTML = '<div class="fb info">Every vertex is in a component: <b>' + cur().comps.length + '</b> component' + (cur().comps.length > 1 ? 's' : '') + '. ' + (canSeeAnswers() ? 'Press Check, or Submit.' : 'Submit when you are ready.') + '</div>';
   if (!$('submitBox').hidden) submitWarn();
   renderAll();
 }
@@ -536,6 +553,28 @@ function renderPlayback() {
   $('pbNext').disabled = $('pbLast').disabled = view === ops.length;
   if (!pressing) setNarr();
 }
+/* the end-of-test report, as of the move that ended the test */
+function renderReport() {
+  var k = testEndIndex(), box = $('testReport');
+  if (Q.test !== '1' || playback || k < 0) { box.hidden = true; return; }
+  var link = location.href.split('#')[0] + buildHash({ a: KS.encodeOps(ops.slice(0, k)) });
+  var A = KS.analyze(link), pct = Math.round(100 * (A.done ? A.correct : 0) / A.total), rows = [];
+  function row(a, b) { rows.push('<dt>' + a + '</dt><dd>' + b + '</dd>'); }
+  row('Result', !A.done ? '<span class="warn">ended early</span>' + (A.phase === 1 ? ' in pass 1' : ' in pass 2') + ' (scored 0, as in an exam)'
+    : A.perfect ? '<b style="color:var(--ok)">✓ every strongly connected component exactly right</b> (' + A.total + ')'
+    : A.correct + ' of ' + A.total + ' components exactly right; ' + A.comps.filter(function (c) { return !c.ok; }).map(function (c) { return '{' + c.m.join(', ') + '}'; }).join(', ') + ' ' + (A.comps.filter(function (c) { return !c.ok; }).length > 1 ? 'are not components' : 'is not a component'));
+  row('Edge direction', esc(KS.METHOD_TEXT[A.method]) + (A.midToggles ? ' · <span class="warn">' + A.midToggles + ' switch' + (A.midToggles > 1 ? 'es' : '') + ' mid-pass</span>' : ''));
+  row('Refused moves', A.bounce1 + A.bounce2 ? 'pass 1: ' + A.bounce1 + ', pass 2: ' + A.bounce2 : '<b style="color:var(--ok)">none</b>');
+  if (A.undos || A.restarts) row('Undos / start overs', A.undos + ' / ' + A.restarts);
+  row('Time', fmtT(A.seconds) + (A.phase1Seconds !== null ? ' (pass 1 ' + fmtT(A.phase1Seconds) + (A.phase2Seconds !== null ? ', pass 2 ' + fmtT(A.phase2Seconds) : '') + ')' : ''));
+  box.innerHTML = '<h2>Test report <span class="sp"></span><span class="score">' + pct + '%</span></h2>' +
+    '<p class="meta" style="margin:0 0 .3rem">Scored like the exam: components exactly right out of ' + A.total + ', once every vertex is in a component.</p>' +
+    '<dl class="summary">' + rows.join('') + '</dl>' +
+    '<p class="hint">Check, Show answer, the condensed graph and the hints are back on for this graph. <b>Test me</b> again for a fresh graph.</p>' +
+    '<div class="bar" style="margin:0"><button id="againBtn" class="primary">Test me again</button></div>';
+  box.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
 function renderSummary() {
   if (!playback || demo) { $('pbSummary').innerHTML = ''; return; }
   var A = KS.analyze(location.href), rows = [];
@@ -546,6 +585,7 @@ function renderSummary() {
     : A.comps.length + ' component' + (A.comps.length > 1 ? 's' : '') + ' (instructor key needed to grade)');
   row('Edge direction', esc(KS.METHOD_TEXT[A.method]) + (A.midToggles ? ' · <span class="warn">' + A.midToggles + ' switch' + (A.midToggles > 1 ? 'es' : '') + ' mid-pass</span>' : ''));
   row('First switch', A.firstToggle === null ? 'never' : 'at ' + fmtT(A.firstToggle) + (A.toggledBeforeFirstPush ? ', before the first push' : ', after the search had begun'));
+  if (A.test) row('Self-test', A.testEndAt !== null ? 'ended at ' + fmtT(A.testEndAt) : A.done ? 'finished' : 'not ended');
   row('Time', fmtT(A.seconds) + (A.phase1Seconds !== null ? ' (pass 1 ' + fmtT(A.phase1Seconds) + (A.phase2Seconds !== null ? ', pass 2 ' + fmtT(A.phase2Seconds) : '') + ')' : ''));
   row('Refused moves', 'pass 1: ' + A.bounce1 + ', pass 2: ' + A.bounce2 + (A.undos ? ' · undos: ' + A.undos : '') + (A.restarts ? ' · start overs: ' + A.restarts : ''));
   if (A.meanPushWait !== null) row('Avg. pause', 'before a push ' + A.meanPushWait.toFixed(1) + 's, before a finish ' + (A.meanFinishWait !== null ? A.meanFinishWait.toFixed(1) + 's' : '–'));
@@ -703,6 +743,10 @@ $('checkBtn').onclick = check;
 $('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
 $('condBtn').onclick = function () { condOn = !condOn; renderCond(); if (condOn) $('condCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
 $('newGraphBtn').onclick = function () { location.hash = '#s=' + DOJO.practiceSeed() + '&n=' + $('sizeSel').value; };
+function testMe() { location.hash = '#s=' + DOJO.practiceSeed() + '&n=' + (Q.g ? 8 : Q.n) + '&test=1'; }
+$('testBtn').onclick = testMe;
+$('endTestBtn').onclick = function () { if (confirm('End the test now and see your report?')) attempt({ op: 'e' }); };
+document.addEventListener('click', function (ev) { if (ev.target.id === 'againBtn') testMe(); });
 $('sizeSel').onchange = function () { location.hash = '#s=' + DOJO.practiceSeed() + '&n=' + this.value; };
 document.addEventListener('keydown', function (ev) {
   if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;

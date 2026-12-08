@@ -145,6 +145,8 @@ function reach(G) {
      c v      phase 2: put v in the open component, or start a new one
      k        phase 2: close the open component
      r        start over (keeps the edge direction on screen)
+     e        end a self-test (test=1 links): the page shows the report; the
+              board does not change and the step cannot be undone
      u        undo the previous move that changed the board
    A refused move is logged with an x in front (xp4, xf, ...) and changes
    nothing. Encoded as <seconds since previous>[x]<op><payload>, joined by _:
@@ -165,7 +167,7 @@ function unvisitedOut(G, s, v, seen) { var o = G.out[s.orient][v]; for (var i = 
    start: an optional vertex the first search must begin at.                */
 function whyNot(G, s, op, start) {
   var n = G.n, v = op.v;
-  if (op.op === 't' || op.op === 'r') return null;
+  if (op.op === 't' || op.op === 'r' || op.op === 'e') return null;
   if (op.op === 'p' || op.op === 'f' || op.op === 'v') {
     if (s.phase !== 1) return 'Your order is already made; this step belongs to the first pass.';
     if (op.op === 'p') {
@@ -225,6 +227,7 @@ function replay(G, ops, start) {
   var states = [emptyState(G.n)], why = [], undoable = [false], stack = [];
   ops.forEach(function (op) {
     var cur = states[states.length - 1], w = null;
+    if (op.op === 'e' && !op.x) { states.push(cur); why.push(null); undoable.push(stack.length > 0); return; }
     if (op.op === 'u') { if (stack.length) states.push(stack.pop()); else { w = 'Nothing to undo.'; states.push(cur); } }
     else if (op.x) { w = whyNot(G, cur, op, start) || 'Refused.'; states.push(cur); }
     else {
@@ -242,7 +245,7 @@ function encodeOps(ops) {
 function decodeOps(str) {
   if (!str) return [];
   return String(str).split('_').map(function (tok) {
-    var m = /^(\d+)(x?)([tpfvckru])(\d*)$/.exec(tok); if (!m) return null;
+    var m = /^(\d+)(x?)([tpfvckrue])(\d*)$/.exec(tok); if (!m) return null;
     var o = { dt: +m[1], op: m[3] };
     if (m[2]) o.x = true;
     if (m[4] !== '') o.v = +m[4];
@@ -256,7 +259,7 @@ function describe(o) {
     : o.op === 'v' ? 'Reverse the finished list'
     : o.op === 'c' ? 'Add ' + o.v + ' to a component'
     : o.op === 'k' ? 'Close component'
-    : o.op === 'r' ? 'Start over' : 'Undo';
+    : o.op === 'r' ? 'Start over' : o.op === 'e' ? 'End test' : 'Undo';
   return s;
 }
 
@@ -264,7 +267,7 @@ function describe(o) {
    refused, and after the last surviving start-over.                        */
 function liveMoves(ops, k) {
   var live = [];
-  ops.slice(0, k).forEach(function (o, i) { if (o.op === 'u') live.pop(); else if (!o.x && !o.forged) live.push(i); });
+  ops.slice(0, k).forEach(function (o, i) { if (o.op === 'e') return; if (o.op === 'u') live.pop(); else if (!o.x && !o.forged) live.push(i); });
   for (var li = live.length - 1; li >= 0; li--) if (ops[live[li]].op === 'r') { live = live.slice(li + 1); break; }
   return live;
 }
@@ -358,8 +361,17 @@ function demoOk(q) {
    lock=1 exam mode: no new graph / size / check / answer
    per=1  each student's graph is seeded by seed + a random code r
    p=1    playback (a submitted answer)                                     */
-var FIELDS = ['v', 's', 'n', 'g', 'st', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'];
-var SEALER = D.makeSealer([75, 79, 82, 95, 64, 81, 75, 88, 92, 74, 72, 64, 89, 81, 93, 76, 74, 95, 69, 76].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join(''), FIELDS);
+/* test=1: a self-test on a practice graph (Test me): no Check, answers or
+   hints until every vertex is in a component or the student presses End
+   test. Not in SEAL_FIELDS (that would break every seal already issued); a
+   test link is sealed with a second key instead, so adding or removing
+   test=1 by hand breaks the seal.                                          */
+var SEAL_FIELDS = ['v', 's', 'n', 'g', 'st', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'];
+var FIELDS = ['v', 's', 'n', 'g', 'st', 'test', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'];   // order in the link
+var SEAL_KEY = [75, 79, 82, 95, 64, 81, 75, 88, 92, 74, 72, 64, 89, 81, 93, 76, 74, 95, 69, 76].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join('');
+var SEALER = D.makeSealer(SEAL_KEY, SEAL_FIELDS), TEST_SEALER = D.makeSealer(SEAL_KEY + '|test', SEAL_FIELDS);
+function seal(q) { return (q.test === '1' ? TEST_SEALER : SEALER).seal(q); }
+function sealOk(q) { return !q.a && !q.p ? true : q.z === seal(q); }
 function clampN(n) { return Math.max(4, Math.min(14, parseInt(n, 10) || 8)); }
 function graphOf(q) {
   if (q.g) return parseGraph(q.g, q.n);
@@ -379,6 +391,7 @@ function analyze(link) {
   var TRUE = sccs(G), ops = decodeOps(q.a), R = replay(G, ops, start), S = R.states, fin = S[S.length - 1];
   var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
   var o1 = new Set(), o2 = new Set(), bounce = [0, 0], firstToggle = null, toggledBeforeFirstPush = false, pushed = false;
+  var testEndAt = null; ops.forEach(function (o, i) { if (o.op === 'e' && !o.x && testEndAt === null) testEndAt = times[i + 1]; });
   var midToggles = 0, reverseAt = null, forged = 0, undos = 0, restarts = 0, finishWaits = [], pushWaits = [];
   var live = liveMoves(ops, ops.length);
   ops.forEach(function (o, i) {
@@ -417,7 +430,7 @@ function analyze(link) {
   function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
   return {
     q: q, G: G, start: start, TRUE: TRUE, ops: ops, R: R, final: fin, times: times,
-    sealOk: SEALER.ok(q), forged: forged,
+    sealOk: sealOk(q), forged: forged, test: q.test === '1', testEndAt: testEndAt,
     comps: comps, correct: correct, total: TRUE.length, done: fin.done,
     perfect: fin.done && correct === TRUE.length && comps.length === TRUE.length,
     phase: fin.phase, order: fin.order, method: method, midToggles: midToggles,
@@ -440,7 +453,7 @@ var METHOD_TEXT = {
 root.KS = { generate: generate, parseGraph: parseGraph, graphOf: graphOf, startOf: startOf, clampN: clampN, sccs: sccs, reach: reach,
   emptyState: emptyState, whyNot: whyNot, apply: apply, replay: replay, nextRoot: nextRoot,
   encodeOps: encodeOps, decodeOps: decodeOps, describe: describe,
-  FIELDS: FIELDS, seal: SEALER.seal, sealOk: SEALER.ok, analyze: analyze, METHOD_TEXT: METHOD_TEXT,
+  FIELDS: FIELDS, seal: seal, sealOk: sealOk, analyze: analyze, METHOD_TEXT: METHOD_TEXT,
   liveMoves: liveMoves, passOrients: passOrients, condensation: condensation,
   demoRun: demoRun, demoLink: demoLink, demoOk: demoOk };
 })(typeof window !== 'undefined' ? window : global);

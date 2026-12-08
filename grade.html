@@ -99,7 +99,7 @@
         <button id="csvBtn">Download CSV</button>
       </div>
       <div class="tablewrap"><table id="tbl"></table></div>
-      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold · <b>no slips</b> perfect with no refused moves, undos or start-overs (fine on its own; worth a look with other flags) · <b>switched mid-pass</b> edge direction changed during a pass · <b>impossible moves</b> steps the board would have refused (hand-made link). <b>Direction</b>: sedgewick = pass 1 reversed, pass 2 original; mirror = the other way round (also correct); same = both on one direction (the classic mistake). <b>Refused</b>: moves the board bounced, per pass · <b>late</b> after the deadline. <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
+      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>self-test</b> made with the practice page's Test me · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold · <b>no slips</b> perfect with no refused moves, undos or start-overs (fine on its own; worth a look with other flags) · <b>switched mid-pass</b> edge direction changed during a pass · <b>impossible moves</b> steps the board would have refused (hand-made link). <b>Direction</b>: sedgewick = pass 1 reversed, pass 2 original; mirror = the other way round (also correct); same = both on one direction (the classic mistake). <b>Refused</b>: moves the board bounced, per pass · <b>late</b> after the deadline. <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
     </div>
 
     <div class="card hide" id="sendCard">
@@ -115,8 +115,8 @@
   </div>
 </div>
 
-<script src="dojo-core.js"></script>
-<script src="ks-core.js"></script>
+<script src="dojo-core.js?v=2"></script>
+<script src="ks-core.js?v=2"></script>
 <script>
 (function () {
 'use strict';
@@ -237,6 +237,7 @@ function run() {
     if (A.forged) flag(A.forged + ' impossible moves', true);
     if (q.p !== '1') flag('not a submit link');
     if (q.lock !== '1') flag('not exam', true);
+    if (q.test === '1') flag('self-test (Test me)', true);
     if (codes.length && codes.indexOf(q.s) < 0) flag('code ' + (q.s || '?'), true);
     if (!q.g && q.n !== nExp) flag('n=' + q.n, true);
     if (it.expected && it.expected !== q.s) flag('variant: got ' + q.s + ', asked ' + it.expected, true);
