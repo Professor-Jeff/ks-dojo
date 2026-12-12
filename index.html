@@ -9,6 +9,7 @@
     --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #fff;
     --accent: #2563eb; --sel: #f59e0b; --ok: #1b7f2a; --bad: #b42318;
     --stack: #fde68a; --done: #d5dbe1;
+    --rev: #1d6fd6; --revbg: #f2f7fe;   /* reversed-edges view: neutral blue frame */
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
@@ -34,8 +35,10 @@
   button[aria-pressed=true] { background: #1f2328; border-color: #1f2328; color: #fff; }
   select, input[type=text] { font: inherit; font-size: .92rem; padding: .3rem .4rem; border: 1px solid #b6bec8; border-radius: 6px; }
   /* graph */
-  .graphcard.rev { box-shadow: inset 0 0 0 3px #1f2328; }
+  .graphcard.rev { border-color: var(--rev); box-shadow: inset 0 0 0 3px var(--rev); background: var(--revbg); }
   #orientNote { font-size: .88rem; font-weight: 600; }
+  .graphcard.rev #orientNote { color: var(--rev); }
+  .graphcard.rev #orientBtn[aria-pressed=true] { background: var(--rev); border-color: var(--rev); }
   #graph { width: 100%; height: auto; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
   .node circle { stroke: #333; stroke-width: 2; cursor: pointer; }
   .node text { font-weight: 700; font-size: 17px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
