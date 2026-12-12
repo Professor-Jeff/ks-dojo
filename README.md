@@ -3,8 +3,9 @@
 An in-browser practice board for COMP 220. Students find the strongly
 connected components of a directed graph by **carrying out the
 Kosaraju-Sharir algorithm by hand**: they push vertices onto a call stack,
-finish them onto a Finished stack, read that stack from the top as the
-order, then run the second pass into component buckets. The page simulates the search alongside them and refuses
+finish them onto a Finished stack; once every vertex is finished, that
+stack read from the top is the order for the second pass, which they run
+into component buckets. The page simulates the search alongside them and refuses
 illegal moves, so any valid DFS order is accepted. **Submit** produces one
 link that records the graph and every step (including refused moves and edge
 direction switches) with timing; opening it plays the work back.
@@ -26,18 +27,19 @@ Link, seal and grading conventions follow the SCC explorer
   the stack) to push it. The **finish *v* →** button rides on the top row and
   names the top vertex; press it (or drag the top to Finished) when its call
   returns.
-- **Finished** (right) is drawn as a second stack, newest on top, lined up
-  with the call stack, so a finish visibly moves the top of one stack onto the
-  top of the other (Sedgewick's `reversePost` stack). **Read from top → order**
-  (op `v`) turns it into the pass-2 **Order**, shown as a column in the same
-  top-to-bottom order beside the **Components**. In pass 2, click (or drag)
-  vertices into the open component and **Close component** when its search is
-  over.
+- **Finished | Components** (right). Finished is a second stack, newest on
+  top, lined up with the call stack, so a finish visibly moves the top of one
+  stack onto the top of the other (Sedgewick's `reversePost` stack). There is
+  no separate "reverse" step: finishing the last vertex ends pass 1, and
+  Finished, read from the top, is the pass-2 order in place (placed vertices
+  fade, the next start is ringed). The board refuses a pass-2 search that
+  does not start at the topmost unplaced vertex, which is where knowing the
+  order is tested. In pass 2, click (or drag) vertices into the open
+  component and **Close component** when its search is over.
 - Every move is judged against the edge direction **on screen**:
   - push `u`: unvisited, and the top of the stack has an edge to `u` (or the
     stack is empty: any unvisited vertex starts a new search, or `st` if given);
   - finish: the top has no unvisited out-neighbour;
-  - read Finished as the order: every vertex finished;
   - add `u` to a component: unvisited in pass 2 and an edge leads to it from
     the open component (reachability rule), or, when none is open, `u` is the
     first unplaced vertex in the order;
@@ -45,7 +47,7 @@ Link, seal and grading conventions follow the SCC explorer
   Refused moves bounce with a one-line reason and are **logged**.
 - Undo and Start over are allowed and logged.
 - Keyboard / single pointer: the row of vertex buttons under the graph and
-  the finish / read-order / Close buttons make every move; they log exactly like
+  the finish and Close component buttons make every move; they log exactly like
   drags. Edge direction is shown by arrowheads, the reversed view by a text
   label, pressed button and frame (not colour alone).
 
@@ -138,8 +140,8 @@ student's code, `t0` start time, `name`, `a` step log, `p=1` playback, `at`
 submit time, `z` seal.
 
 **Step log** (`a`): `<seconds since previous>[x]<op><vertex>` joined by `_`.
-Ops: `t` switch edge direction, `p` push, `f` finish top, `v` reverse the
-finished list, `c` add to component, `k` close component, `r` start over,
+Ops: `t` switch edge direction, `p` push, `f` finish top (the last one
+starts pass 2), `c` add to component, `k` close component, `r` start over,
 `u` undo, `e` end self-test. A leading `x` marks a refused move (`xp4`, `xf`). The orientation
 of each move is rebuilt by replaying the `t` steps. A finished 8-vertex run is
 roughly 250–350 characters.

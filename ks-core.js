@@ -139,9 +139,9 @@ function reach(G) {
    Moves (op letter, payload):
      t        show the other edge direction (always legal)
      p v      phase 1: push v onto the call stack
-     f        phase 1: finish the top of the stack (move it to the tray)
-     v        phase 1: reverse the finished tray; its reverse is the order
-              for phase 2 (legal once every vertex is finished)
+     f        phase 1: finish the top of the stack (move it onto the tray,
+              a stack). Finishing the last vertex ends phase 1 by itself:
+              the tray read from the top is the order for phase 2
      c v      phase 2: put v in the open component, or start a new one
      k        phase 2: close the open component
      r        start over (keeps the edge direction on screen)
@@ -168,8 +168,8 @@ function unvisitedOut(G, s, v, seen) { var o = G.out[s.orient][v]; for (var i = 
 function whyNot(G, s, op, start) {
   var n = G.n, v = op.v;
   if (op.op === 't' || op.op === 'r' || op.op === 'e') return null;
-  if (op.op === 'p' || op.op === 'f' || op.op === 'v') {
-    if (s.phase !== 1) return 'Your order is already made; this step belongs to the first pass.';
+  if (op.op === 'p' || op.op === 'f') {
+    if (s.phase !== 1) return 'Every vertex is finished; this step belongs to the first pass.';
     if (op.op === 'p') {
       if (!(v >= 0 && v < n)) return 'No such vertex.';
       if (s.vis[v]) return v + ' has already been visited.';
@@ -189,16 +189,14 @@ function whyNot(G, s, op, start) {
       if (unvisitedOut(G, s, t2, s.vis) >= 0) return t2 + ' still has an unvisited neighbor, so its call is not finished.';
       return null;
     }
-    if (s.tray.length < n) return 'Finish every vertex first.';
-    return null;
   }
   if (op.op === 'c' || op.op === 'k') {
-    if (s.phase !== 2) return 'Make your order first.';
+    if (s.phase !== 2) return 'Finish every vertex first.';
     if (s.done) return 'Every vertex is already in a component.';
     if (op.op === 'c') {
       if (!(v >= 0 && v < n)) return 'No such vertex.';
       if (s.placed[v]) return v + ' is already in a component.';
-      if (!s.open) { var nr = nextRoot(s); return v === nr ? null : 'The next search starts at ' + nr + ', the first vertex in your order that is not yet in a component.'; }
+      if (!s.open) { var nr = nextRoot(s); return v === nr ? null : 'The next search starts at ' + nr + ', the highest vertex on Finished that is not yet in a component.'; }
       var cur = s.comps[s.comps.length - 1];
       for (var i = 0; i < cur.length; i++) if (G.out[s.orient][cur[i]].indexOf(v) >= 0) return null;
       return 'No edge on the screen leads to ' + v + ' from this component.';
@@ -215,8 +213,10 @@ function apply(G, s, op) {
   if (op.op === 't') t.orient = 1 - t.orient;
   else if (op.op === 'r') { var o = t.orient; t = emptyState(G.n); t.orient = o; }
   else if (op.op === 'p') { t.stack.push(op.v); t.vis[op.v] = true; }
-  else if (op.op === 'f') t.tray.push(t.stack.pop());
-  else if (op.op === 'v') { t.order = t.tray.slice().reverse(); t.phase = 2; }
+  else if (op.op === 'f') {
+    t.tray.push(t.stack.pop());
+    if (t.tray.length === G.n) { t.order = t.tray.slice().reverse(); t.phase = 2; }   // pass 1 is over
+  }
   else if (op.op === 'c') { if (!t.open) { t.comps.push([]); t.open = true; } t.comps[t.comps.length - 1].push(op.v); t.placed[op.v] = true; }
   else if (op.op === 'k') { t.open = false; t.done = t.placed.every(Boolean); }
   return t;
@@ -245,7 +245,7 @@ function encodeOps(ops) {
 function decodeOps(str) {
   if (!str) return [];
   return String(str).split('_').map(function (tok) {
-    var m = /^(\d+)(x?)([tpfvckrue])(\d*)$/.exec(tok); if (!m) return null;
+    var m = /^(\d+)(x?)([tpfckrue])(\d*)$/.exec(tok); if (!m) return null;
     var o = { dt: +m[1], op: m[3] };
     if (m[2]) o.x = true;
     if (m[4] !== '') o.v = +m[4];
@@ -256,7 +256,6 @@ function describe(o) {
   var s = o.op === 't' ? 'Switch edge direction'
     : o.op === 'p' ? 'Push ' + o.v
     : o.op === 'f' ? 'Finish top of stack'
-    : o.op === 'v' ? 'Read Finished from the top (the order)'
     : o.op === 'c' ? 'Add ' + o.v + ' to a component'
     : o.op === 'k' ? 'Close component'
     : o.op === 'r' ? 'Start over' : o.op === 'e' ? 'End test' : 'Undo';
@@ -292,7 +291,8 @@ function passOrients(ops, states, k) {
    HIGHER numbers instead, and the search from component 1 follows them into
    components not found yet ("leaks").
    orient: the direction pass 2 uses (0 original, 1 reversed).
-   order:  the pass-2 order, or null before the finished list is reversed.  */
+   order:  the pass-2 order (Finished read from the top), or null before
+           every vertex is finished.                                       */
 function condensation(G, TRUE, order, orient) {
   var comp = new Array(G.n);
   TRUE.forEach(function (c, ci) { c.forEach(function (v) { comp[v] = ci; }); });
@@ -329,7 +329,6 @@ function demoRun(G, method, start) {
   var roots = Array.from({ length: G.n }, function (_, i) { return i; });
   if (start != null) roots.unshift(start);
   roots.forEach(function (r) { if (!vis[r]) dfs(r); });
-  add({ op: 'v' });
   add({ op: 't' });                                  // pass 2 on the other direction
   var order = post.slice().reverse(), placed = new Array(G.n).fill(false);
   function dfs2(u) { placed[u] = true; add({ op: 'c', v: u }); G.out[1 - o1][u].forEach(function (w) { if (!placed[w]) dfs2(w); }); }
@@ -392,7 +391,7 @@ function analyze(link) {
   var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
   var o1 = new Set(), o2 = new Set(), bounce = [0, 0], firstToggle = null, toggledBeforeFirstPush = false, pushed = false;
   var testEndAt = null; ops.forEach(function (o, i) { if (o.op === 'e' && !o.x && testEndAt === null) testEndAt = times[i + 1]; });
-  var midToggles = 0, reverseAt = null, forged = 0, undos = 0, restarts = 0, finishWaits = [], pushWaits = [];
+  var midToggles = 0, p1End = null, forged = 0, undos = 0, restarts = 0, finishWaits = [], pushWaits = [];
   var live = liveMoves(ops, ops.length);
   ops.forEach(function (o, i) {
     var s = S[i], ph = s.phase - 1;
@@ -415,7 +414,7 @@ function analyze(link) {
     }
     if (o.op === 'p' || o.op === 'f') o1.add(s.orient);
     if (o.op === 'c' || o.op === 'k') o2.add(s.orient);
-    if (o.op === 'v') reverseAt = i + 1;
+    if (o.op === 'f' && s.phase === 1 && S[i + 1].phase === 2) p1End = i + 1;   // the last finish
   });
   // the direction each pass used, judged from the board that survived (undos included)
   var method = 'incomplete';
@@ -426,7 +425,7 @@ function analyze(link) {
   if (fin.open && comps.length) comps[comps.length - 1].open = true;
   var correct = comps.filter(function (c) { return c.ok && !c.open; }).length;
   var seconds = times[times.length - 1];
-  var p1 = reverseAt !== null && fin.phase === 2 ? times[reverseAt] : (fin.phase === 1 ? seconds : null);
+  var p1 = p1End !== null && fin.phase === 2 ? times[p1End] : (fin.phase === 1 ? seconds : null);
   function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
   return {
     q: q, G: G, start: start, TRUE: TRUE, ops: ops, R: R, final: fin, times: times,

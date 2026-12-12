@@ -18,7 +18,7 @@
   .prompt { margin: 0; max-width: 64rem; line-height: 1.4; }
   .meta { color: var(--muted); font-size: .9rem; margin-top: .3rem; }
   .wrap { max-width: 1280px; margin: 0 auto; padding: .5rem 1rem 1.5rem; }
-  .board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(175px, .45fr) minmax(250px, .9fr); gap: 1rem; }
+  .board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(200px, .45fr) minmax(250px, .9fr); gap: 1rem; }
   @media (max-width: 900px) { .board { grid-template-columns: 1fr 1fr; } .board > .graphcard { grid-column: 1 / -1; } }
   @media (max-width: 560px) { .board { grid-template-columns: 1fr; } }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
@@ -80,11 +80,14 @@
   .vstack .row { display: flex; align-items: center; gap: .35rem; min-height: 2.2rem; }
   .vstack .tag { font-size: .72rem; color: var(--muted); width: 1.8rem; text-align: right; flex: none; }
   .vstack .empty { padding-left: 2.15rem; }
-  #stack .row { width: 100%; }
+  #stack .row { width: 100%; flex-wrap: wrap; row-gap: .25rem; }
+  #stack .tag { width: 1.6rem; }
   .vstack .chip { flex: none; }
-  #finishBtn { padding: .25rem .5rem; font-size: .85rem; white-space: nowrap; margin-left: auto; }
+  #finishBtn { padding: .2rem .45rem; font-size: .82rem; white-space: nowrap; }
   #finishBtn:not(:disabled) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .p2grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; align-items: start; }
+  .p2grid { display: grid; grid-template-columns: 5.4rem minmax(0, 1fr); gap: .6rem; align-items: start; }
+  .p2grid .vstack { padding: .45rem .2rem; }
+  .p2grid .vstack .empty { padding-left: 0; }
   .p2grid .section-label { margin-top: 0; }
   .empty { color: var(--muted); font-size: .85rem; font-style: italic; }
   /* tray / order / components */
@@ -148,8 +151,8 @@
 <header>
   <h1>Kosaraju-Sharir Dojo</h1>
   <p class="prompt">Find the <b>strongly connected components</b> of this directed graph with the <b>Kosaraju-Sharir algorithm</b>, carrying out each step of its two depth-first searches yourself.
-    <b>First pass:</b> run a DFS. Push each vertex onto the call stack when the search discovers it, and move it onto the <i>Finished</i> stack when its call returns. Read <i>Finished</i> from the top (last finished first): that is the order for the second pass.
-    <b>Second pass:</b> run DFS again, starting each search at the first vertex in that order not yet in a component. Each search finds one component.<span id="startNote"></span></p>
+    <b>First pass:</b> run a DFS. Push each vertex onto the call stack when the search discovers it, and move it onto the <i>Finished</i> stack when its call returns (recursive &lsquo;unwinding&rsquo;). When every vertex is finished, <i>Finished</i> read from the top (last finished first) is the order for the second pass.
+    <b>Second pass:</b> run DFS again, starting each search at the highest vertex on <i>Finished</i> not yet in a component. Each search finds one component.<span id="startNote"></span></p>
   <div class="meta" id="meta"></div>
 </header>
 
@@ -402,7 +405,7 @@ function skipTip(s, op) {
     if (t.phase !== 1) return '';                  // pass 2: one close at most
   }
   if (KS.whyNot(G, t, op, START)) return '';
-  var then = op.op === 'p' ? ' Then push <b>' + op.v + '</b>.' : op.op === 'v' ? ' Then read Finished from the top.' : op.op === 'c' ? ' Then <b>' + op.v + '</b> starts the next search.' : '';
+  var then = op.op === 'p' ? ' Then push <b>' + op.v + '</b>.' : op.op === 'c' ? ' Then <b>' + op.v + '</b> starts the next search.' : '';
   if (s.phase === 2) return '<div class="fb info">💡 Did you mean to <b>close component ' + done[0] + '</b> first? Nothing new is reachable from it, so its search is over: press Close component.' + then + '</div>';
   var list = done.map(function (v) { return '<b>' + v + '</b>'; }), one = done.length === 1;
   return '<div class="fb info">💡 Did you mean to <b>finish ' + (one ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]) + '</b> first? ' +
@@ -518,34 +521,25 @@ function renderBoard() {
   if (slot) slot.replaceWith(fb); else $('finishHome').appendChild(fb);
   fb.textContent = st.length ? 'finish ' + st[0] + ' →' : 'Finish top →';
   fb.disabled = playback || s.phase !== 1 || !st.length;
-  // right column
-  var h = '';
-  if (s.phase === 1) {
-    var fin = s.tray.slice().reverse();
-    h += '<h2>Finished <span class="sp"></span><button id="reverseBtn" title="Every vertex is finished: read Finished from the top to get the order for the second pass">Read from top → order</button></h2>';
-    h += '<div class="drop vstack" data-drop="tray" aria-label="Finished, top first">' + (fin.length ? fin.map(function (v, i) {
-      return '<div class="row"><span class="tag">' + (i === 0 ? 'top' : '') + '</span>' + chipHTML(v, '', 'span') + '</div>';
-    }).join('') : '<span class="empty">Each vertex lands on top when its call returns.</span>') + '</div>';
-    h += '<p class="hint">' + s.tray.length + ' of ' + G.n + ' finished.</p>';
-  } else {
-    var nr = KS.nextRoot(s);
-    h += '<h2>Order and components</h2><div class="p2grid"><div><div class="section-label">Order</div><div class="vstack" aria-label="Order for the second pass, first at the top">' +
-      s.order.map(function (v, i) {
-        var nx = v === nr && !s.open;
-        return '<div class="row"><span class="tag">' + (nx ? 'next' : i === 0 ? '1st' : '') + '</span>' + chipHTML(v, (s.placed[v] ? 'placed' : '') + (nx ? ' next' : ''), 'span') + '</div>';
-      }).join('') + '</div></div>';
-    h += '<div><div class="section-label">Components</div><div class="drop" data-drop="bucket">';
-    if (!s.comps.length) h += '<span class="empty">The first search starts at the top of the order.</span>';
-    s.comps.forEach(function (c, i) {
-      var open = s.open && i === s.comps.length - 1;
-      h += '<div class="comp' + (open ? ' open' : '') + '" style="--gc:' + PALETTE[i % PALETTE.length] + '"><h3>Component ' + (i + 1) + (open ? ' (open)' : '') + '<span class="sp"></span>' +
-        (open && !playback ? '<button id="closeBtn">Close component</button>' : '') + '</h3><div class="seq">' + c.map(function (v) { return chipHTML(v, '', 'span'); }).join('') + '</div></div>';
-    });
-    if (!s.open && !s.done && s.comps.length) h += '<p class="hint">Next search starts at <b>' + nr + '</b>.</p>';
-    h += '</div></div></div>';
-  }
+  // right column: Finished on the left (it becomes the pass-2 order in place), components beside it
+  var h = '', fin = s.tray.slice().reverse(), nr = s.phase === 2 ? KS.nextRoot(s) : -1;
+  h += '<div class="p2grid"><div><h2>Finished</h2>';
+  h += '<div class="drop vstack" data-drop="tray" aria-label="' + (s.phase === 1 ? 'Finished, top first' : 'Order for the second pass: Finished read from the top') + '">' + (fin.length ? fin.map(function (v, i) {
+    var nx = v === nr && !s.open;
+    return '<div class="row"><span class="tag">' + (nx ? 'next' : i === 0 ? 'top' : '') + '</span>' + chipHTML(v, (s.phase === 2 && s.placed[v] ? 'placed' : '') + (nx ? ' next' : ''), 'span') + '</div>';
+  }).join('') : '<span class="empty">Each finish lands on top.</span>') + '</div>';
+  h += '<p class="hint">' + (s.phase === 1 ? s.tray.length + ' of ' + G.n + ' finished.' : 'Pass 2 order: top down.') + '</p></div>';
+  h += '<div><h2>Components</h2><div class="drop" data-drop="bucket">';
+  if (s.phase === 1) h += '<span class="empty">Pass 2 starts once every vertex is finished.</span>';
+  else if (!s.comps.length) h += '<span class="empty">The first search starts at the top of Finished.</span>';
+  s.comps.forEach(function (c, i) {
+    var open = s.open && i === s.comps.length - 1;
+    h += '<div class="comp' + (open ? ' open' : '') + '" style="--gc:' + PALETTE[i % PALETTE.length] + '"><h3>Component ' + (i + 1) + (open ? ' (open)' : '') + '<span class="sp"></span>' +
+      (open && !playback ? '<button id="closeBtn">Close component</button>' : '') + '</h3><div class="seq">' + c.map(function (v) { return chipHTML(v, '', 'span'); }).join('') + '</div></div>';
+  });
+  if (!s.open && !s.done && s.comps.length) h += '<p class="hint">Next search starts at <b>' + nr + '</b>.</p>';
+  h += '</div></div></div>';
   $('right').innerHTML = h;
-  if ($('reverseBtn')) $('reverseBtn').disabled = playback;
   $('undoBtn').disabled = !RP.undoable[ops.length];
   $('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
 }
@@ -671,7 +665,7 @@ function renderCond() {
   // caption
   var cap = $('condCap'), sameDir = P.o1.size === 1 && P.o1.has(orient);
   cap.classList.toggle('bad', C.leaks.length > 0);
-  if (!s.order) cap.innerHTML = 'One box per strongly connected component. Numbers appear once Finished is read off from the top as the order: they show where each component\'s first vertex lands in the order.';
+  if (!s.order) cap.innerHTML = 'One box per strongly connected component. Numbers appear once every vertex is finished and Finished becomes the order: they show where each component\'s first vertex lands in the order.';
   else if (!C.leaks.length) cap.innerHTML = 'Each box is numbered by where its component\'s first vertex (ringed below) appears in the order. <b>Every arrow points to a lower number</b>, so each pass-2 search starts in a component whose arrows lead only to components already found: it cannot leak out. Searches peel the components off from the right.';
   else cap.innerHTML = '<b>' + C.leaks.length + ' arrow' + (C.leaks.length > 1 ? 's point' : ' points') + ' to a higher number</b> (red, dashed): the search from that component can follow ' + (C.leaks.length > 1 ? 'them' : 'it') + ' into a component not found yet, so components merge.' + (sameDir ? ' Pass 1 used the same edge direction as these arrows.' : '');
   // order strip
@@ -686,7 +680,7 @@ function renderCond() {
 /* ================= check (practice / instructor) ================= */
 function check() {
   var s = cur(), key = function (a) { return a.slice().sort(num).join(','); }, trueKeys = new Set(TRUE.map(key)), h = '', good = 0;
-  if (s.phase === 1) { $('feedback').innerHTML = '<div class="fb info">Finish the first pass and read Finished from the top first; Check looks at the components.</div>'; return; }
+  if (s.phase === 1) { $('feedback').innerHTML = '<div class="fb info">Finish every vertex first; Check looks at the components.</div>'; return; }
   s.comps.forEach(function (c, i) {
     var m = c.slice().sort(num), nm = 'Component ' + (i + 1) + ' {' + m.join(', ') + '}';
     if (trueKeys.has(key(c))) { good++; h += '<div class="fb ok">✓ ' + nm + ' is a strongly connected component.</div>'; return; }
@@ -753,7 +747,6 @@ $('orientBtn').onclick = function () { if (!playback) attempt({ op: 't' }); };
 var FINISH_BTN = $('finishBtn');
 FINISH_BTN.onclick = function () { attempt({ op: 'f' }); };
 $('right').addEventListener('click', function (ev) {
-  if (ev.target.id === 'reverseBtn') attempt({ op: 'v' });
   if (ev.target.id === 'closeBtn') attempt({ op: 'k' });
 });
 $('undoBtn').onclick = function () { if (RP.undoable[ops.length]) record({ op: 'u' }); };
@@ -815,7 +808,6 @@ function pressTargets(o) {
   if (o.op === 't') out.push($('orientBtn'));
   else if (o.op === 'p' || o.op === 'c') { node(o.v); chip(o.v); }
   else if (o.op === 'f') { if (o.v != null) node(o.v); if (FINISH_BTN.offsetParent) out.push(FINISH_BTN); }
-  else if (o.op === 'v' && $('reverseBtn')) out.push($('reverseBtn'));
   else if (o.op === 'k' && $('closeBtn')) out.push($('closeBtn'));
   else if (o.op === 'u') out.push($('undoBtn'));
   return out;
@@ -865,8 +857,8 @@ function narrate(i) {
     if (top === null) return (s.vis.some(Boolean) ? 'The stack is empty but vertices are left: start a new search' : 'Start the first search') + ' at <b>' + o.v + '</b>' + (s.vis.some(Boolean) ? ', the lowest-numbered unvisited vertex.' : '.') + ' Push it onto the call stack.';
     return 'From the top of the stack, <b>' + top + '</b>, the edge ' + top + ' → ' + o.v + ' (' + dir + ' edges) leads to unvisited <b>' + o.v + '</b>: push it.';
   }
-  if (o.op === 'f') return '<b>' + top + '</b> has no unvisited neighbours left, so its call returns: it moves onto the top of Finished.';
-  if (o.op === 'v') return 'Every vertex is finished. Read <b>Finished from the top</b> (last finished first): that is the order for pass 2.';
+  if (o.op === 'f') return '<b>' + top + '</b> has no unvisited neighbours left, so its call returns: it moves onto the top of Finished.' +
+    (a.phase === 2 ? ' Every vertex is finished, so pass 1 is over: Finished, read from the top, is the order for pass 2.' : '');
   if (o.op === 'c') {
     if (!s.open) return 'Start component <b>' + (s.comps.length + 1) + '</b> at <b>' + o.v + '</b>, the first vertex in the order that is not in a component yet.';
     var cc = s.comps[s.comps.length - 1], u = cc.filter(function (x) { return G.out[s.orient][x].indexOf(o.v) >= 0; })[0];
