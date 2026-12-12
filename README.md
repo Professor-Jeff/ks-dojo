@@ -18,7 +18,7 @@ Link, seal and grading conventions follow the SCC explorer
 
 ## The board
 
-- **Graph** (left). A **⇄ Reversed edges** button redraws every edge the
+- **Graph** (left). A **⇄ Reverse edges** button redraws every edge the
   other way round. No text on the page tells students to use it: remembering
   that the two passes run on opposite graphs is part of what is being tested.
   It is never blocked; a student who never reverses watches the second pass
