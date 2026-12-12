@@ -256,7 +256,7 @@ function describe(o) {
   var s = o.op === 't' ? 'Switch edge direction'
     : o.op === 'p' ? 'Push ' + o.v
     : o.op === 'f' ? 'Finish top of stack'
-    : o.op === 'v' ? 'Reverse the finished list'
+    : o.op === 'v' ? 'Read Finished from the top (the order)'
     : o.op === 'c' ? 'Add ' + o.v + ' to a component'
     : o.op === 'k' ? 'Close component'
     : o.op === 'r' ? 'Start over' : o.op === 'e' ? 'End test' : 'Undo';
