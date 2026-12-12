@@ -188,6 +188,20 @@ Opening a submitted link shows a summary above the step list:
   exam, code/variant/name mismatch, duplicate link/graph/steps, switched
   mid-pass, fast, no slips, late) and CSV. Scores go to Canvas through its own
   **KS → Canvas** bookmarklet (same mechanism as the SCC one).
+- Integrity checks (the page is client-side, so a determined student can
+  forge a link; these catch the careless ways, they don't prove anything):
+  - **Canvas clock** (red): the CSV's `submitted` time is Canvas's own; a
+    link whose submit time is more than 5 min later was made after the quiz
+    was turned in. The bookmarklet's Review also checks each link's start and
+    submit times against that attempt's `started_at`/`finished_at` from the
+    Quiz Submissions API (±5 min for device clocks) and does not post rows
+    outside it. Re-drag the bookmarklet after updating the grader.
+  - **same as built-in run**: the surviving moves equal `demoRun` for the
+    direction used (lowest-numbered neighbour first). Careful students can
+    match too.
+  - **even timing**: the pauses between surviving moves have sd/mean < 0.35
+    (15+ moves). People pause longer before hard steps; a steady beat suggests
+    copying a list or a script. A script with random delays gets past it.
 
 ## Deploying
 

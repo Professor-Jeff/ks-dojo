@@ -427,7 +427,20 @@ function analyze(link) {
   var seconds = times[times.length - 1];
   var p1 = p1End !== null && fin.phase === 2 ? times[p1End] : (fin.phase === 1 ? seconds : null);
   function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
+  // integrity hints (worth a look, never proof):
+  // matchesDemo: the surviving moves are exactly the page's own correct run
+  // (lowest-numbered neighbour first) for the direction used; a careful
+  // student who also goes lowest-first matches too.
+  var sig = function (list) { return list.filter(function (o) { return o.op !== 't'; }).map(function (o) { return o.op + (o.v != null ? o.v : ''); }).join(' '); };
+  var matchesDemo = fin.done && (method === 'sedgewick' || method === 'mirror') &&
+    sig(live.map(function (i) { return ops[i]; })) === sig(demoRun(G, method, start));
+  // timingCV: spread of the pauses between surviving moves (sd / mean). People
+  // pause longer before hard steps; a script or someone copying a list keeps an
+  // even beat. null when there are too few moves to say.
+  var gaps = live.slice(1).map(function (i) { return ops[i].dt; }), gm = mean(gaps), timingCV = null;
+  if (gaps.length >= 15) timingCV = gm > 0 ? Math.sqrt(mean(gaps.map(function (d) { return (d - gm) * (d - gm); }))) / gm : 0;
   return {
+    matchesDemo: matchesDemo, timingCV: timingCV, timedMoves: gaps.length,
     q: q, G: G, start: start, TRUE: TRUE, ops: ops, R: R, final: fin, times: times,
     sealOk: sealOk(q), forged: forged, test: q.test === '1', testEndAt: testEndAt,
     comps: comps, correct: correct, total: TRUE.length, done: fin.done,
