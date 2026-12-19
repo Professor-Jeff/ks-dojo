@@ -14,7 +14,7 @@ Design brief and decisions: profjeff `notes/kosaraju-sharir-dojo-spec.md`.
 Link, seal and grading conventions follow the SCC explorer
 (`Professor-Jeff/scc-explorer`), not the Sorting Dojo's `?session=` base64.
 
-**Live:** https://professor-jeff.github.io/ks-dojo/ · grader: https://professor-jeff.github.io/ks-dojo/grade.html
+**Live:** https://professor-jeff.github.io/ks-dojo/ · grader: `grade.html`, kept locally (not published); open the file in a browser
 
 ## The board
 
@@ -182,7 +182,7 @@ Opening a submitted link shows a summary above the step list:
 - `dojo-core.js`: plumbing copied from the SCC explorer (seeded randomness,
   hash links, seal maker, times, instructor key). Each dojo keeps its own copy
   so changing it can never break links already submitted elsewhere.
-- `grade.html`: batch grader (key required), ported from the SCC explorer.
+- `grade.html` (local only, not in this repository): batch grader (key required), ported from the SCC explorer.
   Student Analysis CSV or pasted links → score, mistakes, direction, first
   switch, refused moves per pass, time, flags (edited, impossible moves, not
   exam, code/variant/name mismatch, duplicate link/graph/steps, switched
