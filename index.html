@@ -743,7 +743,15 @@ document.addEventListener('pointercancel', function () { drag = null; ghost.styl
 $('vrow').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-v]'); if (b && ev.detail === 0) attempt(vertexAction(+b.getAttribute('data-v'))); });
 
 /* ================= buttons ================= */
-$('orientBtn').onclick = function () { if (!playback) attempt({ op: 't' }); };
+/* Practice only: switching the edge direction part-way through a pass is
+   allowed (and logged) as before, but gets a warning. It says nothing about
+   which direction either pass should use: that is still the student's job. */
+$('orientBtn').onclick = function () {
+  if (playback) return;
+  var s = cur(), mid = s.phase === 1 && (s.stack.length || s.tray.length) ? 1 : s.phase === 2 && s.comps.length && !s.done ? 2 : 0;
+  if (attempt({ op: 't' }) && mid && canSeeAnswers())
+    $('feedback').innerHTML = '<div class="fb info">⚠ You switched the edge direction <b>in the middle of pass ' + mid + '</b>. A pass has to run on one edge direction from its first move to its last; from here on your moves are judged on the edges now shown, so this pass would mix the two. If that was not what you meant, press <b>Undo</b>.</div>';
+};
 var FINISH_BTN = $('finishBtn');
 FINISH_BTN.onclick = function () { attempt({ op: 'f' }); };
 $('right').addEventListener('click', function (ev) {

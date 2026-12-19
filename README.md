@@ -45,6 +45,10 @@ Link, seal and grading conventions follow the SCC explorer
     first unplaced vertex in the order;
   - close: nothing more reachable.
   Refused moves bounce with a one-line reason and are **logged**.
+- Practice only: reversing the edges part-way through a pass (after its first
+  move, before its last) is still allowed and logged, but shows a warning
+  that a pass has to run on one direction. It does not say which direction
+  either pass should use. Exam links and Test me stay silent.
 - Undo and Start over are allowed and logged.
 - Keyboard / single pointer: the row of vertex buttons under the graph and
   the finish and Close component buttons make every move; they log exactly like
